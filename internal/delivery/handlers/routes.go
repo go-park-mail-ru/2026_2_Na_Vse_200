@@ -19,16 +19,17 @@ import (
 const sessionCookieName = "session_id"
 
 type Deps struct {
-	Music              music.Repository
-	Playlists          *playlist.Handler
-	Favorites          favorites.Repository
-	Auth               auth.Usecase
-	Catalog            home.CatalogUsecase
-	Profile            profile.ProfileUsecase
-	Account            profile.AccountUsecase
-	Artist             artist.ArtistUsecase
-	Media              *media.MediaHandler
-	CheckProfileAccess profile.CheckAccess
+	Music                  music.Repository
+	Playlists              *playlist.Handler
+	Favorites              favorites.Repository
+	Auth                   auth.Usecase
+	Catalog                home.CatalogUsecase
+	Profile                profile.ProfileUsecase
+	Account                profile.AccountUsecase
+	Artist                 artist.ArtistUsecase
+	Media                  *media.MediaHandler
+	CheckProfileAccess     profile.CheckAccess
+	ProfileAccessInService bool
 }
 
 type API struct {
@@ -46,11 +47,15 @@ type API struct {
 }
 
 func New(cfg *config.Config, deps *Deps) *API {
+	profileAccess := deps.CheckProfileAccess
+	if deps.ProfileAccessInService {
+		profileAccess = nil
+	}
 	api := &API{
 		auth:           deps.Auth,
 		authH:          auth.New(cfg, deps.Auth),
 		home:           home.New(deps.Catalog),
-		profile:        profile.NewProfileHandler(deps.Profile, deps.CheckProfileAccess),
+		profile:        profile.NewProfileHandler(deps.Profile, profileAccess),
 		account:        profile.NewAccountHandler(deps.Account, cfg, deps.CheckProfileAccess),
 		accountEnabled: deps.Account != nil,
 		artist:         artist.NewArtistHandler(deps.Artist),
