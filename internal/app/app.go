@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
 	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
@@ -27,17 +28,24 @@ func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
 	defer pool.Close()
 
 	metrics := rpcmetrics.New("music-api")
-	conn, err := authv1.Dial(cfg.AuthTarget,
+	rpcOptions := []grpc.DialOption{
 		grpc.WithDisableRetry(),
-		grpc.WithChainUnaryInterceptor(withAuthTimeout, metrics.Client),
-	)
+		grpc.WithChainUnaryInterceptor(withRPCTimeout, metrics.Client),
+	}
+	authConn, err := authv1.Dial(cfg.AuthTarget, rpcOptions...)
 	if err != nil {
 		return fmt.Errorf("подключение gRPC-клиента Auth: %w", err)
 	}
-	defer conn.Close()
+	defer authConn.Close()
+
+	artistConn, err := artistv1.Dial(cfg.ArtistTarget, rpcOptions...)
+	if err != nil {
+		return fmt.Errorf("подключение gRPC-клиента исполнителей: %w", err)
+	}
+	defer artistConn.Close()
 
 	httpMetrics := middleware.NewHTTPMetrics("monolith")
-	handler, err := newHandler(cfg, pool, newAuthClient(conn), logger, httpMetrics)
+	handler, err := newHandler(cfg, pool, newAuthClient(authConn), newArtistClient(artistConn), logger, httpMetrics)
 	if err != nil {
 		return err
 	}
@@ -52,7 +60,7 @@ func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
 	return httpserver.Serve(ctx, server, cfg.ShutdownTimeout, logger)
 }
 
-func withAuthTimeout(
+func withRPCTimeout(
 	ctx context.Context,
 	method string,
 	req, reply any,
@@ -60,8 +68,8 @@ func withAuthTimeout(
 	invoke grpc.UnaryInvoker,
 	opts ...grpc.CallOption,
 ) error {
-	const authRPCTimeout = 3 * time.Second
-	ctx, cancel := context.WithTimeout(ctx, authRPCTimeout)
+	const rpcTimeout = 3 * time.Second
+	ctx, cancel := context.WithTimeout(ctx, rpcTimeout)
 	defer cancel()
 	return invoke(ctx, method, req, reply, conn, opts...)
 }

@@ -12,7 +12,6 @@ import (
 	"2026_2_Na_Vse_200/internal/repository/postgres"
 	"2026_2_Na_Vse_200/internal/storage"
 	accountusecase "2026_2_Na_Vse_200/internal/usecase/account"
-	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
 	authusecase "2026_2_Na_Vse_200/internal/usecase/auth"
 	catalogusecase "2026_2_Na_Vse_200/internal/usecase/catalog"
 	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
@@ -25,6 +24,7 @@ func newHandler(
 	cfg config.Config,
 	pool *pgxpool.Pool,
 	sessions *authClient,
+	artists *artistClient,
 	logger zerolog.Logger,
 	metrics *middleware.HTTPMetrics,
 ) (http.Handler, error) {
@@ -46,7 +46,7 @@ func newHandler(
 		CheckProfileAccess: sessions.CheckProfileAccess,
 		Catalog:            catalogusecase.New(catalog),
 		Profile:            profileusecase.NewProfileUsecase(users, users, blobs),
-		Artist:             artistusecase.NewArtistUsecase(postgres.NewArtistRepo(pool)),
+		Artist:             artists,
 		Media:              media.NewMediaHandler(mediaRepo, blobs, tracks),
 	})
 	return metrics.Wrap(

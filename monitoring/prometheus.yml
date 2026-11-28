@@ -7,6 +7,10 @@ scrape_configs:
     static_configs:
       - targets: ["server:9090"]
 
+  - job_name: grpc
+    static_configs:
+      - targets: ["auth:9092", "artist:9093"]
+
   - job_name: node
     static_configs:
       - targets: ["node-exporter:9100"]

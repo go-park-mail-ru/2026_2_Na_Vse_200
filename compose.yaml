@@ -60,6 +60,29 @@ services:
     stop_grace_period: 15s
     restart: unless-stopped
 
+  artist:
+    <<: *backend
+    entrypoint: ["/app/artist"]
+    command: []
+    environment:
+      <<: *database-connection
+      ARTIST_GRPC_ADDR: ":50052"
+      ARTIST_METRICS_ADDR: ":9093"
+      APP_SHUTDOWN_TIMEOUT: ${APP_SHUTDOWN_TIMEOUT:-10s}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/app/artist", "-check", "127.0.0.1:50052"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    stop_grace_period: 15s
+    restart: unless-stopped
+
   server:
     <<: *backend
     command: ["server"]
@@ -67,6 +90,7 @@ services:
       <<: *database-connection
       APP_ADDR: ":8080"
       AUTH_GRPC_TARGET: "auth:50051"
+      ARTIST_GRPC_TARGET: "artist:50052"
       APP_METRICS_ADDR: ":9091"
       MEDIA_ROOT: /app/media
       APP_ALLOWED_ORIGIN: ${APP_ALLOWED_ORIGIN:-}
@@ -83,6 +107,8 @@ services:
       db:
         condition: service_healthy
       auth:
+        condition: service_healthy
+      artist:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "--quiet", "http://127.0.0.1:8080/health"]
