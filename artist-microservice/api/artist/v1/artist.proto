@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package artist.v1;
+
+option go_package = "2026_2_Na_Vse_200/artist-microservice/api/artist/v1;artistv1";
+
+import "google/protobuf/timestamp.proto";
+
+service ArtistService {
+  rpc GetArtistPage(GetArtistPageRequest) returns (ArtistPage);
+}
+
+message GetArtistPageRequest {
+  string artist_id = 1;
+  optional int32 limit = 2;
+  int32 offset = 3;
+}
+
+message ArtistPage {
+  string id = 1;
+  string name = 2;
+  string biography = 3;
+  string image_url = 4;
+  repeated Track tracks = 5;
+  repeated Album albums = 6;
+}
+
+message ArtistRef {
+  string id = 1;
+  string name = 2;
+}
+
+message Track {
+  string id = 1;
+  string title = 2;
+  int64 duration_ms = 3;
+  string cover_url = 4;
+  repeated ArtistRef artists = 5;
+}
+
+message Album {
+  string id = 1;
+  string title = 2;
+  google.protobuf.Timestamp release_date = 3;
+  string cover_url = 4;
+  repeated ArtistRef artists = 5;
+}

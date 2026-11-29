@@ -66,7 +66,7 @@ func run(ctx context.Context, args []string) error {
 	}
 	defer authConn.Close()
 
-	listener, err := net.Listen("tcp", env.String("USERS_GRPC_ADDR", "127.0.0.1:50052"))
+	listener, err := net.Listen("tcp", env.String("USERS_GRPC_ADDR", "127.0.0.1:50053"))
 	if err != nil {
 		return err
 	}
@@ -80,7 +80,7 @@ func run(ctx context.Context, args []string) error {
 	healthv1.RegisterHealthServer(server, healthServer)
 	healthServer.SetServingStatus(usersv1.UsersService_ServiceDesc.ServiceName, healthv1.HealthCheckResponse_SERVING)
 
-	return metrics.RunWithServer(ctx, env.String("USERS_METRICS_ADDR", "127.0.0.1:9093"), timeout, log, func(ctx context.Context) error {
+	return metrics.RunWithServer(ctx, env.String("USERS_METRICS_ADDR", "127.0.0.1:9094"), timeout, log, func(ctx context.Context) error {
 		log.Info().Str("addr", listener.Addr().String()).Msg("запуск gRPC-сервера Users")
 		return serve(ctx, server, healthServer, listener, timeout)
 	})
