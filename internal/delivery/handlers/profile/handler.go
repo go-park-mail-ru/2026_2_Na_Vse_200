@@ -16,6 +16,8 @@ import (
 	"2026_2_Na_Vse_200/internal/models"
 	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
 	"2026_2_Na_Vse_200/internal/validation"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -51,7 +53,7 @@ func (h *ProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !h.checkAccess.authorize(w, r, session.ID, requestedID) {
+	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
 		return
 	}
 
@@ -94,7 +96,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, form.Fields)
 		return
 	}
-	if !h.checkAccess.authorize(w, r, session.ID, requestedID) {
+	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
 		return
 	}
 
@@ -152,7 +154,7 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if !h.checkAccess.authorize(w, r, session.ID, requestedID) {
+	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
 		return
 	}
 
@@ -202,6 +204,10 @@ func writeProfileError(ctx context.Context, w http.ResponseWriter, err error, ca
 	switch {
 	case errors.As(err, &validationErr):
 		response.WriteFieldsError(ctx, w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, validationErr.Fields)
+	case status.Code(err) == codes.Unavailable:
+		response.WriteError(ctx, w, http.StatusServiceUnavailable, models.CodeInternal, models.MsgInternal)
+	case status.Code(err) == codes.DeadlineExceeded:
+		response.WriteError(ctx, w, http.StatusGatewayTimeout, models.CodeInternal, models.MsgInternal)
 	case errors.Is(err, models.ErrForbidden):
 		response.WriteError(ctx, w, http.StatusForbidden, models.CodeForbidden, models.MsgForbidden)
 	case errors.Is(err, models.ErrUnauthorized), errors.Is(err, models.ErrSessionNotFound), errors.Is(err, models.ErrSessionExpired):
