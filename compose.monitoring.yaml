@@ -1,7 +1,9 @@
 services:
   server:
     environment:
-      APP_METRICS_ADDR: ":9090"
+      APP_METRICS_ADDR: ":8090"
+    ports:
+      - "127.0.0.1:8090:8090"
 
   prometheus:
     image: prom/prometheus:v3.16.0
@@ -29,7 +31,7 @@ services:
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
     ports:
-      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+      - "${GRAFANA_PORT:-8091}:3000"
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro

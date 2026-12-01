@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type MediaRepo struct{ pool *pgxpool.Pool }
+type MediaRepo struct{ pool dbPool }
 
 var _ ports.MediaRepository = (*MediaRepo)(nil)
 

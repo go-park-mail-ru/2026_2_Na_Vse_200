@@ -1,0 +1,35 @@
+syntax = "proto3";
+package users.v1;
+option go_package = "2026_2_Na_Vse_200/users-microservice/api/users/v1;usersv1";
+
+import "google/protobuf/timestamp.proto";
+
+service UsersService {
+  rpc GetProfile(ProfileRequest) returns (Profile);
+  rpc UpdateProfile(UpdateProfileRequest) returns (Profile);
+  rpc UploadAvatar(UploadAvatarRequest) returns (Profile);
+}
+
+message ProfileRequest {
+  string session_id = 1;
+  string user_id = 2;
+}
+
+message UpdateProfileRequest {
+  ProfileRequest target = 1;
+  string email = 2;
+  string display_name = 3;
+}
+
+message UploadAvatarRequest {
+  ProfileRequest target = 1;
+  bytes image = 2;
+}
+
+message Profile {
+  string id = 1;
+  string email = 2;
+  string display_name = 3;
+  string avatar_url = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
