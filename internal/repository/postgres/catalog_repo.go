@@ -41,7 +41,7 @@ const _homeAlbumsQuery = `
 
 // CatalogRepo читает музыкальный каталог из PostgreSQL.
 type CatalogRepo struct {
-	pool *pgxpool.Pool
+	pool dbPool
 }
 
 var _ ports.CatalogRepository = (*CatalogRepo)(nil)
