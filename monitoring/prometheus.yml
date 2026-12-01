@@ -9,7 +9,7 @@ scrape_configs:
 
   - job_name: grpc
     static_configs:
-      - targets: ["auth:9092", "artist:9093"]
+      - targets: ["auth:9092", "artist:9093", "users:9094"]
 
   - job_name: node
     static_configs:

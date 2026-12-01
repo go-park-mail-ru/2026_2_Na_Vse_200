@@ -79,7 +79,7 @@ type sqlRow struct {
 
 // Scan возвращает ошибку отсутствия строки в том же виде, что и pgx.
 func (r sqlRow) Scan(dst ...any) error {
-	err := r.row.Scan(dst...)
+	err := r.row.Scan(wrapDst(dst)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return pgx.ErrNoRows
 	}

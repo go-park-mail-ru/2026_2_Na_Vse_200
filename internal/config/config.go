@@ -23,6 +23,7 @@ type Config struct {
 	MediaRoot       string
 	AuthTarget      string
 	ArtistTarget    string
+	UsersTarget     string
 	MetricsAddr     string
 }
 
@@ -39,6 +40,7 @@ func Load() (cfg Config, err error) {
 		MediaRoot:      env.String("MEDIA_ROOT", "data/media"),
 		AuthTarget:     env.String("AUTH_GRPC_TARGET", "127.0.0.1:50051"),
 		ArtistTarget:   env.String("ARTIST_GRPC_TARGET", "127.0.0.1:50052"),
+		UsersTarget:    env.String("USERS_GRPC_TARGET", "127.0.0.1:50053"),
 		MetricsAddr:    env.String("APP_METRICS_ADDR", ""),
 	}
 

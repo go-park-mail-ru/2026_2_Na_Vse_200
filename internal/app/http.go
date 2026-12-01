@@ -14,7 +14,6 @@ import (
 	accountusecase "2026_2_Na_Vse_200/internal/usecase/account"
 	authusecase "2026_2_Na_Vse_200/internal/usecase/auth"
 	catalogusecase "2026_2_Na_Vse_200/internal/usecase/catalog"
-	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
@@ -25,6 +24,7 @@ func newHandler(
 	pool *pgxpool.Pool,
 	sessions *authClient,
 	artists *artistClient,
+	profiles *usersClient,
 	logger zerolog.Logger,
 	metrics *middleware.HTTPMetrics,
 ) (http.Handler, error) {
@@ -38,16 +38,17 @@ func newHandler(
 	catalog := postgres.NewCatalogRepo(pool)
 	tracks := postgres.NewTrackRepo(pool)
 	api := handlers.New(&cfg, &handlers.Deps{
-		Favorites:          tracks,
-		Music:              catalog,
-		Playlists:          playlist.New(postgres.NewPlaylistRepo(pool, blobs), blobs),
-		Account:            accountusecase.NewAccountUsecase(users, users, auth.NewBcryptHasher()),
-		Auth:               authusecase.NewAuthUsecase(users, sessions, auth.NewBcryptHasher()),
-		CheckProfileAccess: sessions.CheckProfileAccess,
-		Catalog:            catalogusecase.New(catalog),
-		Profile:            profileusecase.NewProfileUsecase(users, users, blobs),
-		Artist:             artists,
-		Media:              media.NewMediaHandler(mediaRepo, blobs, tracks),
+		Favorites:              tracks,
+		Music:                  catalog,
+		Playlists:              playlist.New(postgres.NewPlaylistRepo(pool, blobs), blobs),
+		Account:                accountusecase.NewAccountUsecase(users, users, auth.NewBcryptHasher()),
+		Auth:                   authusecase.NewAuthUsecase(users, sessions, auth.NewBcryptHasher()),
+		CheckProfileAccess:     sessions.CheckProfileAccess,
+		ProfileAccessInService: true,
+		Catalog:                catalogusecase.New(catalog),
+		Profile:                profiles,
+		Artist:                 artists,
+		Media:                  media.NewMediaHandler(mediaRepo, blobs, tracks),
 	})
 	return metrics.Wrap(
 		api.Routes(),

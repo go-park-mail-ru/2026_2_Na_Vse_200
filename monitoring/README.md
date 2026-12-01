@@ -6,9 +6,9 @@
 docker compose -f compose.yaml -f compose.monitoring.yaml up --build --wait
 ```
 
-Откройте [дашборд Grafana](http://127.0.0.1:3001/d/api-monitoring). Для первого локального входа используйте `admin` / `admin`. Начальный пароль можно задать через `GRAFANA_ADMIN_PASSWORD`.
+Откройте [дашборд Grafana](http://127.0.0.1:8091/d/api-monitoring). Для первого локального входа используйте `admin` / `admin`. Начальный пароль можно задать через `GRAFANA_ADMIN_PASSWORD`.
 
-Grafana доступна на `127.0.0.1:3001`. Prometheus каждые 5 секунд опрашивает API и Node Exporter внутри сети Compose. Графики ресурсов показывают Linux-среду, в которой работает Docker.
+Grafana доступна на порту `8091` (все интерфейсы, порт задаётся переменной `GRAFANA_PORT`). На сервере она доступна снаружи по адресу `http://<адрес-сервера>:8091` при открытом порте в фаерволе. Prometheus каждые 5 секунд опрашивает API и Node Exporter внутри сети Compose. Графики ресурсов показывают Linux-среду, в которой работает Docker.
 
 ## Проверка
 

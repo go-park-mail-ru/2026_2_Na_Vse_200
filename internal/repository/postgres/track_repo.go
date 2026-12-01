@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-type TrackRepo struct{ pool *pgxpool.Pool }
+type TrackRepo struct{ pool dbPool }
 
 var _ ports.TrackRepository = (*TrackRepo)(nil)
 

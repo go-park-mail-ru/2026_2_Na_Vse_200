@@ -45,7 +45,7 @@ type playlistWrite struct {
 
 // PlaylistRepo stores playlists in PostgreSQL and their cover images in local storage.
 type PlaylistRepo struct {
-	pool  *pgxpool.Pool
+	pool  dbPool
 	blobs playlistBlobs
 }
 
