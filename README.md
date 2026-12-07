@@ -1,6 +1,6 @@
-﻿# На все 200
+# На все 200
 
-Бэкенд музыкального сервиса 2une. Go, PostgreSQL, pgx и стандартный HTTP-сервер `net/http`.
+Бэкенд музыкального сервиса 2une. HTTP API и gRPC-сервисы Auth, Users и Artist используют PostgreSQL.
 
 ## Запуск
 
@@ -11,7 +11,7 @@ docker compose up --build -d
 ```
 
 API доступен на `http://localhost:8080`. Проверка сервера — [GET /health](http://localhost:8080/health).
-Compose запускает PostgreSQL, настраивает роли и применяет миграции перед запуском API.
+Compose готовит PostgreSQL, применяет миграции, выдаёт права и запускает API с его gRPC-сервисами.
 
 Логи и остановка:
 
@@ -44,7 +44,7 @@ go build -o app ./cmd/app
 - `db/migrations` — SQL-миграции.
 - Моки интерфейсов генерируются через `go generate ./internal/usecase/ports`. В тестах используются Uber GoMock и sqlmock.
 
-Подробнее: [конфигурация и структура](internal/README.md), [база данных и миграции](db/README.md), [тесты](tests/README.md).
+[Конфигурация и структура](internal/README.md) · [База данных и миграции](db/README.md) · [Мониторинг](monitoring/README.md) · [Тесты](tests/README.md)
 
 ## Команда
 

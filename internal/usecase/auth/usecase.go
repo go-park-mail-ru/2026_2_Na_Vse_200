@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"time"
 
-	"2026_2_Na_Vse_200/internal/logger"
+	"github.com/rs/zerolog"
+
 	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
 	"2026_2_Na_Vse_200/internal/validation"
@@ -38,132 +37,119 @@ type Result struct {
 	Session models.Session
 }
 
+//go:generate go run go.uber.org/mock/mockgen@v0.6.0 -destination=mocks/mock_sessions.go -package=mocks . Sessions
+
+// Sessions управляет сессиями для HTTP-сценариев входа и выхода.
+type Sessions interface {
+	CreateSession(ctx context.Context, userID models.UserID, credentialVersion int64) (models.Session, error)
+	GetSession(context.Context, models.SessionID) (models.Session, error)
+	DeleteSession(context.Context, models.SessionID) error
+}
+
 // Usecase выполняет сценарии авторизации через переданные зависимости.
 type Usecase struct {
-	users        ports.UserRepository
-	sessions     ports.SessionRepository
-	hasher       ports.PasswordHasher
-	newSessionID func() models.SessionID
-	now          func() time.Time
-	ttl          time.Duration
-	log          *slog.Logger
+	users    ports.UserRepository
+	sessions Sessions
+	hasher   ports.PasswordHasher
 }
 
 func NewAuthUsecase(
 	users ports.UserRepository,
-	sessions ports.SessionRepository,
+	sessions Sessions,
 	hasher ports.PasswordHasher,
-	newSessionID func() models.SessionID,
-	now func() time.Time,
-	ttl time.Duration,
-	log *slog.Logger,
 ) *Usecase {
-	if log == nil {
-		log = logger.Discard()
-	}
-	return &Usecase{
-		users:        users,
-		sessions:     sessions,
-		hasher:       hasher,
-		newSessionID: newSessionID,
-		now:          now,
-		ttl:          ttl,
-		log:          log,
-	}
+	return &Usecase{users: users, sessions: sessions, hasher: hasher}
 }
 
 func (u *Usecase) signIn(ctx context.Context, user models.User) (Result, error) {
-	log := logger.FromContext(ctx, u.log)
-	session := models.Session{ID: u.newSessionID(), UserID: user.ID, ExpiresAt: u.now().Add(u.ttl)}
-	if err := u.sessions.Create(ctx, session); err != nil {
-		log.Error("auth.signIn: создание сессии", slog.Any("error", err), slog.String("user_id", string(user.ID)))
+	log := zerolog.Ctx(ctx)
+	log.Info().Str("layer", "usecase").Str("operation", "auth.sign_in").Msg("начало сценария")
+	session, err := u.sessions.CreateSession(ctx, user.ID, user.CredentialVersion)
+	if errors.Is(err, ErrInvalidCredentials) {
+		log.Info().Str("user_id", string(user.ID)).Msg("auth.signIn: учётные данные изменились")
+		return Result{}, ErrInvalidCredentials
+	}
+	if err != nil {
+		log.Error().Err(err).Str("user_id", string(user.ID)).Msg("auth.signIn: создание сессии")
 		return Result{}, fmt.Errorf("create session: %w", err)
 	}
-	log.Info("auth.signIn: сессия создана",
-		slog.String("user_id", string(user.ID)),
-	)
+	log.Info().Str("user_id", string(user.ID)).Msg("auth.signIn: сессия создана")
 	return Result{User: user, Session: session}, nil
 }
 
 func (u *Usecase) Signup(ctx context.Context, in SignupInput) (Result, error) {
-	log := logger.FromContext(ctx, u.log)
-	log.Info("auth.Signup: старт")
+	log := zerolog.Ctx(ctx)
+	log.Info().Str("layer", "usecase").Str("operation", "auth.signup").Msg("начало сценария")
 
 	form := validation.Signup(validation.SignupInput(in))
 	if !form.Valid() {
-		log.Info("auth.Signup: ошибка валидации")
+		log.Info().Msg("auth.Signup: ошибка валидации")
 		return Result{}, &ValidationError{Fields: form.Fields}
 	}
 	hash, err := u.hasher.Hash(form.Password)
 	if err != nil {
-		log.Error("auth.Signup: хеш пароля", slog.Any("error", err))
+		log.Error().Err(err).Msg("auth.Signup: хеш пароля")
 		return Result{}, fmt.Errorf("hash password: %w", err)
 	}
 	user, err := u.users.Create(ctx, models.User{Email: form.Email, DisplayName: form.DisplayName, PasswordHash: hash})
 	if err != nil {
-		log.Error("auth.Signup: создание пользователя", slog.Any("error", err))
+		log.Error().Err(err).Msg("auth.Signup: создание пользователя")
 		return Result{}, fmt.Errorf("create user: %w", err)
 	}
-	log.Info("auth.Signup: пользователь создан", slog.String("user_id", string(user.ID)))
+	log.Info().Str("user_id", string(user.ID)).Msg("auth.Signup: пользователь создан")
 	return u.signIn(ctx, user)
 }
 
 func (u *Usecase) Login(ctx context.Context, in LoginInput) (Result, error) {
-	log := logger.FromContext(ctx, u.log)
-	log.Info("auth.Login: старт")
+	log := zerolog.Ctx(ctx)
+	log.Info().Str("layer", "usecase").Str("operation", "auth.login").Msg("начало сценария")
 
 	form := validation.Login(validation.LoginInput(in))
 	if !form.Valid() {
-		log.Info("auth.Login: ошибка валидации")
+		log.Info().Msg("auth.Login: ошибка валидации")
 		return Result{}, &ValidationError{Fields: form.Fields}
 	}
 	user, err := u.users.GetByEmail(ctx, form.Email)
 	if errors.Is(err, models.ErrUserNotFound) {
-		log.Info("auth.Login: пользователь не найден")
+		log.Info().Msg("auth.Login: пользователь не найден")
 		return Result{}, ErrInvalidCredentials
 	}
 	if err != nil {
-		log.Error("auth.Login: чтение пользователя", slog.Any("error", err))
+		log.Error().Err(err).Msg("auth.Login: чтение пользователя")
 		return Result{}, fmt.Errorf("find user: %w", err)
 	}
-	log.Info("auth.Login: пользователь найден", slog.String("user_id", string(user.ID)))
+	log.Info().Str("user_id", string(user.ID)).Msg("auth.Login: пользователь найден")
 
 	matched, err := u.hasher.Verify(form.Password, user.PasswordHash)
 	if err != nil {
-		log.Error("auth.Login: проверка пароля", slog.Any("error", err), slog.String("user_id", string(user.ID)))
+		log.Error().Err(err).Str("user_id", string(user.ID)).Msg("auth.Login: проверка пароля")
 		return Result{}, fmt.Errorf("verify password: %w", err)
 	}
 	if !matched {
-		log.Info("auth.Login: неверный пароль", slog.String("user_id", string(user.ID)))
+		log.Info().Str("user_id", string(user.ID)).Msg("auth.Login: неверный пароль")
 		return Result{}, ErrInvalidCredentials
 	}
 	return u.signIn(ctx, user)
 }
 
 func (u *Usecase) SessionByID(ctx context.Context, id models.SessionID) (models.Session, error) {
-	log := logger.FromContext(ctx, u.log)
-	if id == "" {
-		return models.Session{}, models.ErrSessionNotFound
-	}
-	session, err := u.sessions.GetByID(ctx, id)
+	log := zerolog.Ctx(ctx)
+	log.Info().Str("layer", "usecase").Str("operation", "auth.session_by_id").Msg("начало сценария")
+	session, err := u.sessions.GetSession(ctx, id)
 	if errors.Is(err, models.ErrSessionNotFound) || errors.Is(err, models.ErrSessionExpired) {
-		log.Info("auth.SessionByID: сессия недоступна", slog.Any("error", err))
+		log.Info().Err(err).Msg("auth.SessionByID: сессия недоступна")
 		return models.Session{}, err
 	}
 	if err != nil {
-		log.Error("auth.SessionByID: чтение сессии", slog.Any("error", err))
+		log.Error().Err(err).Msg("auth.SessionByID: чтение сессии")
 		return models.Session{}, fmt.Errorf("read session: %w", err)
-	}
-	if session.IsExpired(u.now()) {
-		log.Info("auth.SessionByID: сессия истекла")
-		return models.Session{}, models.ErrSessionExpired
 	}
 	return session, nil
 }
 
 func (u *Usecase) Me(ctx context.Context, id models.SessionID) (models.User, error) {
-	log := logger.FromContext(ctx, u.log)
-	log.Info("auth.Me: старт")
+	log := zerolog.Ctx(ctx)
+	log.Info().Str("layer", "usecase").Str("operation", "auth.me").Msg("начало сценария")
 
 	session, err := u.SessionByID(ctx, id)
 	if errors.Is(err, models.ErrSessionNotFound) || errors.Is(err, models.ErrSessionExpired) {
@@ -174,27 +160,27 @@ func (u *Usecase) Me(ctx context.Context, id models.SessionID) (models.User, err
 	}
 	user, err := u.users.GetByID(ctx, session.UserID)
 	if errors.Is(err, models.ErrUserNotFound) {
-		log.Info("auth.Me: пользователь не найден", slog.String("user_id", string(session.UserID)))
+		log.Info().Str("user_id", string(session.UserID)).Msg("auth.Me: пользователь не найден")
 		return models.User{}, ErrUnauthorized
 	}
 	if err != nil {
-		log.Error("auth.Me: чтение пользователя", slog.Any("error", err), slog.String("user_id", string(session.UserID)))
+		log.Error().Err(err).Str("user_id", string(session.UserID)).Msg("auth.Me: чтение пользователя")
 		return models.User{}, fmt.Errorf("find user: %w", err)
 	}
-	log.Info("auth.Me: успех", slog.String("user_id", string(user.ID)))
+	log.Info().Str("user_id", string(user.ID)).Msg("auth.Me: успех")
 	return user, nil
 }
 
 func (u *Usecase) Logout(ctx context.Context, id models.SessionID) error {
-	log := logger.FromContext(ctx, u.log)
-	log.Info("auth.Logout: старт")
+	log := zerolog.Ctx(ctx)
+	log.Info().Str("layer", "usecase").Str("operation", "auth.logout").Msg("начало сценария")
 	if id == "" {
 		return nil
 	}
-	if err := u.sessions.Delete(ctx, id); err != nil {
-		log.Error("auth.Logout: удаление сессии", slog.Any("error", err))
+	if err := u.sessions.DeleteSession(ctx, id); err != nil {
+		log.Error().Err(err).Msg("auth.Logout: удаление сессии")
 		return fmt.Errorf("delete session: %w", err)
 	}
-	log.Info("auth.Logout: сессия удалена")
+	log.Info().Msg("auth.Logout: сессия удалена")
 	return nil
 }

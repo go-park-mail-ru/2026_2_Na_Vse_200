@@ -85,7 +85,7 @@ WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
   AND c.relname IN (
       'account', 'auth_session', 'media_file', 'artist', 'album', 'track',
       'track_artist', 'album_artist', 'album_track', 'playlist', 'playlist_item',
-      'favorite_track', 'chart', 'chart_item', 'listening_event', 'schema_migrations'
+      'playlist_import', 'favorite_track', 'chart', 'chart_item', 'listening_event', 'schema_migrations'
   )
 ORDER BY c.relname
 \gexec

@@ -6,15 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"uuid"
+
+	"github.com/rs/zerolog"
 
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/delivery/response"
 	"2026_2_Na_Vse_200/internal/models"
 	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
 	"2026_2_Na_Vse_200/internal/validation"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -29,42 +32,48 @@ type ProfileUsecase interface {
 	UploadAvatar(ctx context.Context, sessionUserID, requestedID models.UserID, mimeType string, size int64, body io.Reader) (models.User, error)
 }
 
+type CheckAccess func(context.Context, models.SessionID, models.UserID) error
+
 type ProfileHandler struct {
-	usecase ProfileUsecase
+	usecase     ProfileUsecase
+	checkAccess CheckAccess
 }
 
-func NewProfileHandler(usecase ProfileUsecase) *ProfileHandler {
-	return &ProfileHandler{usecase: usecase}
+func NewProfileHandler(usecase ProfileUsecase, checkAccess CheckAccess) *ProfileHandler {
+	return &ProfileHandler{usecase: usecase, checkAccess: checkAccess}
 }
 
 func (h *ProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
 	session, ok := middleware.SessionFromContext(r.Context())
 	if !ok {
-		response.WriteError(w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
+		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 		return
 	}
 	requestedID, ok := parseUserID(w, r)
 	if !ok {
 		return
 	}
+	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
+		return
+	}
 
 	user, err := h.usecase.Get(r.Context(), session.UserID, requestedID)
-	if !writeProfileError(w, err, "чтение профиля") {
+	if !writeProfileError(r.Context(), w, err, "чтение профиля") {
 		return
 	}
 	body, err := newProfileResponse(user)
 	if err != nil {
-		log.Printf("сборка ответа профиля: %v", err)
-		response.WriteError(w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
+		zerolog.Ctx(r.Context()).Error().Err(err).Str("operation", "profile.response").Msg("сборка ответа профиля")
+		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 		return
 	}
-	response.WriteJSON(w, http.StatusOK, body)
+	response.WriteJSON(r.Context(), w, http.StatusOK, body)
 }
 
 func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 	session, ok := middleware.SessionFromContext(r.Context())
 	if !ok {
-		response.WriteError(w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
+		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 		return
 	}
 	requestedID, ok := parseUserID(w, r)
@@ -75,7 +84,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
 	var req updateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.WriteError(w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
+		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
 	}
 
@@ -84,7 +93,10 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		DisplayName: req.DisplayName,
 	})
 	if len(form.Fields) > 0 {
-		response.WriteFieldsError(w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, form.Fields)
+		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, form.Fields)
+		return
+	}
+	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
 		return
 	}
 
@@ -92,22 +104,22 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		Email:       form.Email,
 		DisplayName: form.DisplayName,
 	})
-	if !writeProfileError(w, err, "обновление профиля") {
+	if !writeProfileError(r.Context(), w, err, "обновление профиля") {
 		return
 	}
 	body, err := newProfileResponse(user)
 	if err != nil {
-		log.Printf("сборка ответа профиля: %v", err)
-		response.WriteError(w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
+		zerolog.Ctx(r.Context()).Error().Err(err).Str("operation", "profile.response").Msg("сборка ответа профиля")
+		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 		return
 	}
-	response.WriteJSON(w, http.StatusOK, body)
+	response.WriteJSON(r.Context(), w, http.StatusOK, body)
 }
 
 func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	session, ok := middleware.SessionFromContext(r.Context())
 	if !ok {
-		response.WriteError(w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
+		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 		return
 	}
 	requestedID, ok := parseUserID(w, r)
@@ -117,13 +129,13 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarForm)
 	if err := r.ParseMultipartForm(maxAvatarForm); err != nil {
-		response.WriteError(w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
+		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
 	file, _, err := r.FormFile(avatarField)
 	if err != nil {
-		response.WriteFieldsError(w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
+		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
 			avatarField: "Добавьте файл аватара",
 		})
 		return
@@ -132,14 +144,17 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 
 	data, err := io.ReadAll(io.LimitReader(file, profileusecase.MaxAvatarBytes+1))
 	if err != nil {
-		response.WriteError(w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
+		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
 	}
 	mimeType, err := profileusecase.DetectAvatarMIME(data)
 	if err != nil || len(data) == 0 || int64(len(data)) > profileusecase.MaxAvatarBytes {
-		response.WriteFieldsError(w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
+		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
 			avatarField: "Нужен JPEG, PNG или WebP до 2 МБ",
 		})
+		return
+	}
+	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
 		return
 	}
 
@@ -151,16 +166,16 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 		int64(len(data)),
 		bytes.NewReader(data),
 	)
-	if !writeProfileError(w, err, "загрузка аватара") {
+	if !writeProfileError(r.Context(), w, err, "загрузка аватара") {
 		return
 	}
 	body, err := newProfileResponse(user)
 	if err != nil {
-		log.Printf("сборка ответа профиля: %v", err)
-		response.WriteError(w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
+		zerolog.Ctx(r.Context()).Error().Err(err).Str("operation", "profile.response").Msg("сборка ответа профиля")
+		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 		return
 	}
-	response.WriteJSON(w, http.StatusOK, body)
+	response.WriteJSON(r.Context(), w, http.StatusOK, body)
 }
 
 type updateRequest struct {
@@ -168,36 +183,44 @@ type updateRequest struct {
 	DisplayName string `json:"display_name"`
 }
 
+func (check CheckAccess) authorize(w http.ResponseWriter, r *http.Request, sessionID models.SessionID, id models.UserID) bool {
+	return writeProfileError(r.Context(), w, check(r.Context(), sessionID, id), "проверка доступа к профилю")
+}
+
 func parseUserID(w http.ResponseWriter, r *http.Request) (models.UserID, bool) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		response.WriteError(w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
+		response.WriteError(r.Context(), w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
 		return "", false
 	}
 	return models.UserID(id.String()), true
 }
 
-func writeProfileError(w http.ResponseWriter, err error, cause string) bool {
+func writeProfileError(ctx context.Context, w http.ResponseWriter, err error, cause string) bool {
 	if err == nil {
 		return true
 	}
 	var validationErr *models.ValidationError
 	switch {
 	case errors.As(err, &validationErr):
-		response.WriteFieldsError(w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, validationErr.Fields)
+		response.WriteFieldsError(ctx, w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, validationErr.Fields)
+	case status.Code(err) == codes.Unavailable:
+		response.WriteError(ctx, w, http.StatusServiceUnavailable, models.CodeInternal, models.MsgInternal)
+	case status.Code(err) == codes.DeadlineExceeded:
+		response.WriteError(ctx, w, http.StatusGatewayTimeout, models.CodeInternal, models.MsgInternal)
 	case errors.Is(err, models.ErrForbidden):
-		response.WriteError(w, http.StatusForbidden, models.CodeForbidden, models.MsgForbidden)
-	case errors.Is(err, models.ErrUnauthorized):
-		response.WriteError(w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
+		response.WriteError(ctx, w, http.StatusForbidden, models.CodeForbidden, models.MsgForbidden)
+	case errors.Is(err, models.ErrUnauthorized), errors.Is(err, models.ErrSessionNotFound), errors.Is(err, models.ErrSessionExpired):
+		response.WriteError(ctx, w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 	case errors.Is(err, models.ErrEmailTaken):
-		response.WriteError(w, http.StatusConflict, models.CodeEmailTaken, models.MsgEmailTaken)
+		response.WriteError(ctx, w, http.StatusConflict, models.CodeEmailTaken, models.MsgEmailTaken)
 	case errors.Is(err, models.ErrInvalidAvatar):
-		response.WriteFieldsError(w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
+		response.WriteFieldsError(ctx, w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
 			avatarField: "Нужен JPEG, PNG или WebP до 2 МБ",
 		})
 	default:
-		log.Printf("%s: %v", cause, err)
-		response.WriteError(w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
+		zerolog.Ctx(ctx).Error().Err(err).Str("operation", "profile").Msg(cause)
+		response.WriteError(ctx, w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 	}
 	return false
 }

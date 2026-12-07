@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ["server:8090"]
+
+  - job_name: grpc
+    static_configs:
+      - targets: ["auth:9092", "artist:9093", "users:9094"]
+
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]

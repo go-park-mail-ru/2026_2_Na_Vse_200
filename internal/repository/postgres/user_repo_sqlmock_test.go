@@ -18,24 +18,24 @@ import (
 const insertUser = `
 	INSERT INTO account (email, password_hash, display_name, avatar_file_id)
 	VALUES ($1, $2, $3, $4)
-	RETURNING id, created_at`
+	RETURNING id, created_at, credential_version`
 
 const findUser = `
-	SELECT id, email, password_hash, display_name, avatar_file_id::text, created_at
+	SELECT id, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version
 	FROM account
 	WHERE email = $1`
 
 const updateUser = `
 	UPDATE account SET display_name = $3
 	WHERE id = $1::uuid AND email = $2
-	RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at`
+	RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version`
 
-const setAvatar = `
+const setAvatarQuery = `
 	UPDATE account SET avatar_file_id = $2::uuid
 	WHERE id = $1::uuid
-	RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at`
+	RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version`
 
-var userCols = []string{"id", "email", "password_hash", "display_name", "avatar_file_id", "created_at"}
+var userCols = []string{"id", "email", "password_hash", "display_name", "avatar_file_id", "created_at", "credential_version"}
 
 type sqlDB struct {
 	db *sql.DB
@@ -46,13 +46,40 @@ func (d sqlDB) QueryRow(ctx context.Context, query string, args ...any) pgx.Row 
 	return sqlRow{row: d.db.QueryRowContext(ctx, query, args...)}
 }
 
+// Begin позволяет существующим sqlmock-тестам проверять транзакции pgx.
+func (d sqlDB) Begin(ctx context.Context) (pgx.Tx, error) {
+	tx, err := d.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return sqlTransaction{tx: tx}, nil
+}
+
+type sqlTransaction struct {
+	pgx.Tx
+	tx *sql.Tx
+}
+
+func (t sqlTransaction) QueryRow(ctx context.Context, query string, args ...any) pgx.Row {
+	return sqlRow{row: t.tx.QueryRowContext(ctx, query, args...)}
+}
+
+func (t sqlTransaction) Commit(context.Context) error { return t.tx.Commit() }
+func (t sqlTransaction) Rollback(context.Context) error {
+	err := t.tx.Rollback()
+	if errors.Is(err, sql.ErrTxDone) {
+		return pgx.ErrTxClosed
+	}
+	return err
+}
+
 type sqlRow struct {
 	row *sql.Row
 }
 
 // Scan возвращает ошибку отсутствия строки в том же виде, что и pgx.
 func (r sqlRow) Scan(dst ...any) error {
-	err := r.row.Scan(dst...)
+	err := r.row.Scan(wrapDst(dst)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return pgx.ErrNoRows
 	}
@@ -72,7 +99,7 @@ func newUserMock(t *testing.T) (*UserRepo, sqlmock.Sqlmock) {
 		}
 		_ = db.Close()
 	})
-	return &UserRepo{pool: sqlDB{db: db}}, mock
+	return &UserRepo{pool: sqlDB{db: db}, transactions: sqlDB{db: db}}, mock
 }
 
 // TestUserCreate проверяет аргументы INSERT и поля, которые возвращает база.
@@ -85,16 +112,19 @@ func TestUserCreate(t *testing.T) {
 	}
 	created := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	id := "11111111-1111-4111-8111-111111111111"
+	mock.ExpectBegin()
 	mock.ExpectQuery(insertUser).
 		WithArgs(user.Email, user.PasswordHash, user.DisplayName, nil).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(id, created))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "credential_version"}).AddRow(id, created, 1))
 
+	mock.ExpectCommit()
 	got, err := repo.Create(context.Background(), user)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	user.ID = models.UserID(id)
 	user.CreatedAt = created
+	user.CredentialVersion = 1
 	if !reflect.DeepEqual(got, user) {
 		t.Errorf("пользователь = %+v, ожидался %+v", got, user)
 	}
@@ -119,10 +149,12 @@ func TestUserCreateErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo, mock := newUserMock(t)
 			user := models.User{Email: "andrey@example.com", PasswordHash: "stored-hash", DisplayName: "Андрей"}
+			mock.ExpectBegin()
 			mock.ExpectQuery(insertUser).
 				WithArgs(user.Email, user.PasswordHash, user.DisplayName, nil).
 				WillReturnError(tt.err)
 
+			mock.ExpectRollback()
 			_, err := repo.Create(context.Background(), user)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("ошибка = %v, ожидалась %v", err, tt.want)
@@ -135,13 +167,14 @@ func TestUserCreateErrors(t *testing.T) {
 func TestUserGetByEmail(t *testing.T) {
 	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
 	user := models.User{
-		ID:           "11111111-1111-4111-8111-111111111111",
-		Email:        "andrey@example.com",
-		PasswordHash: "stored-hash",
-		DisplayName:  "Андрей",
-		AvatarFileID: &avatar,
-		AvatarURL:    "/api/v1/media/" + string(avatar),
-		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
+		ID:                "11111111-1111-4111-8111-111111111111",
+		Email:             "andrey@example.com",
+		PasswordHash:      "stored-hash",
+		DisplayName:       "Андрей",
+		AvatarFileID:      &avatar,
+		AvatarURL:         "/api/v1/media/" + string(avatar),
+		CredentialVersion: 3,
+		CreatedAt:         time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
 	}
 	dbErr := errors.New("соединение потеряно")
 	tests := []struct {
@@ -154,7 +187,7 @@ func TestUserGetByEmail(t *testing.T) {
 		{
 			name: "найден",
 			rows: sqlmock.NewRows(userCols).AddRow(string(user.ID), user.Email,
-				user.PasswordHash, user.DisplayName, string(avatar), user.CreatedAt),
+				user.PasswordHash, user.DisplayName, string(avatar), user.CreatedAt, user.CredentialVersion),
 			want: user,
 		},
 		{name: "не найден", rows: sqlmock.NewRows(userCols), wantErr: models.ErrUserNotFound},
@@ -186,19 +219,22 @@ func TestUserUpdateProfile(t *testing.T) {
 	repo, mock := newUserMock(t)
 	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
 	want := models.User{
-		ID:           "11111111-1111-4111-8111-111111111111",
-		Email:        "andrey@example.com",
-		PasswordHash: "stored-hash",
-		DisplayName:  "Андрей",
-		AvatarFileID: &avatar,
-		AvatarURL:    "/api/v1/media/" + string(avatar),
-		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
+		ID:                "11111111-1111-4111-8111-111111111111",
+		Email:             "andrey@example.com",
+		PasswordHash:      "stored-hash",
+		DisplayName:       "Андрей",
+		AvatarFileID:      &avatar,
+		AvatarURL:         "/api/v1/media/" + string(avatar),
+		CredentialVersion: 3,
+		CreatedAt:         time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
 	}
+	mock.ExpectBegin()
 	mock.ExpectQuery(updateUser).
 		WithArgs(string(want.ID), want.Email, want.DisplayName).
 		WillReturnRows(sqlmock.NewRows(userCols).AddRow(string(want.ID), want.Email,
-			want.PasswordHash, want.DisplayName, string(avatar), want.CreatedAt))
+			want.PasswordHash, want.DisplayName, string(avatar), want.CreatedAt, want.CredentialVersion))
 
+	mock.ExpectCommit()
 	got, err := repo.UpdateProfile(context.Background(), want.ID, want.Email, want.DisplayName)
 	if err != nil {
 		t.Fatalf("UpdateProfile: %v", err)
@@ -213,19 +249,22 @@ func TestUserSetAvatar(t *testing.T) {
 	repo, mock := newUserMock(t)
 	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
 	want := models.User{
-		ID:           "11111111-1111-4111-8111-111111111111",
-		Email:        "andrey@example.com",
-		PasswordHash: "stored-hash",
-		DisplayName:  "Андрей",
-		AvatarFileID: &avatar,
-		AvatarURL:    "/api/v1/media/" + string(avatar),
-		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
+		ID:                "11111111-1111-4111-8111-111111111111",
+		Email:             "andrey@example.com",
+		PasswordHash:      "stored-hash",
+		DisplayName:       "Андрей",
+		AvatarFileID:      &avatar,
+		AvatarURL:         "/api/v1/media/" + string(avatar),
+		CredentialVersion: 3,
+		CreatedAt:         time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
 	}
-	mock.ExpectQuery(setAvatar).
+	mock.ExpectBegin()
+	mock.ExpectQuery(setAvatarQuery).
 		WithArgs(string(want.ID), string(avatar)).
 		WillReturnRows(sqlmock.NewRows(userCols).AddRow(string(want.ID), want.Email,
-			want.PasswordHash, want.DisplayName, string(avatar), want.CreatedAt))
+			want.PasswordHash, want.DisplayName, string(avatar), want.CreatedAt, want.CredentialVersion))
 
+	mock.ExpectCommit()
 	got, err := repo.SetAvatar(context.Background(), want.ID, avatar)
 	if err != nil {
 		t.Fatalf("SetAvatar: %v", err)
