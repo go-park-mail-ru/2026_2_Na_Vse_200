@@ -1,21 +1,17 @@
-SHOW config_file;
-SHOW shared_preload_libraries;
+DO $$
+BEGIN
+    IF session_user <> 'music_api' OR current_user <> 'music_api' THEN
+        RAISE EXCEPTION 'connect as music_api';
+    END IF;
+    IF current_setting('auto_explain.log_min_duration', true) IS DISTINCT FROM '500ms' THEN
+        RAISE EXCEPTION 'auto_explain must be loaded at login with a 500ms threshold';
+    END IF;
+END;
+$$;
 
-SELECT name, setting, unit, sourcefile
-FROM pg_settings
-WHERE name IN ('logging_collector', 'log_destination', 'log_directory',
-               'log_min_duration_statement', 'log_rotation_age', 'log_rotation_size',
-               'log_parameter_max_length', 'log_parameter_max_length_on_error')
-ORDER BY name;
-
-BEGIN;
-LOAD 'auto_explain';
-SET LOCAL auto_explain.log_min_duration = '500ms';
-SET LOCAL auto_explain.log_analyze = off;
-SET LOCAL auto_explain.log_parameter_max_length = 0;
-SET LOCAL ROLE music_api;
+SELECT session_user, current_user;
+SHOW auto_explain.log_min_duration;
 SELECT pg_sleep(0.65) AS dz3_slow_check;
-ROLLBACK;
 
 \set ON_ERROR_STOP off
 SELECT 1 / 0;

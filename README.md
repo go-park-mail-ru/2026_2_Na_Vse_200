@@ -4,14 +4,14 @@
 
 ## Запуск
 
-Нужен запущенный Docker Desktop в режиме Linux containers или Docker Engine с Compose. Из корня проекта:
+Нужен запущенный Docker Desktop в режиме Linux containers или Docker Engine с Compose. Скопируйте `.env.example` в `.env` и заполните четыре переменные с паролями. Затем из корня проекта выполните команду.
 
 ```bash
 docker compose up --build -d
 ```
 
 API доступен на `http://localhost:8080`. Проверка сервера — [GET /health](http://localhost:8080/health).
-Compose запускает PostgreSQL и применяет миграции перед запуском API. Для первого запуска `.env` не требуется; настройки можно изменить по образцу `.env.example`.
+Compose запускает PostgreSQL, настраивает роли и применяет миграции перед запуском API.
 
 Логи и остановка:
 
