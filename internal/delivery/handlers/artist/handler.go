@@ -17,6 +17,7 @@ import (
 
 type ArtistUsecase interface {
 	Page(ctx context.Context, id models.ArtistID) (artistusecase.ArtistPage, error)
+	PageAt(ctx context.Context, id models.ArtistID, limit, offset int) (artistusecase.ArtistPage, error)
 }
 
 type ArtistHandler struct {
@@ -49,14 +50,7 @@ func (h *ArtistHandler) Get(w http.ResponseWriter, r *http.Request) {
 			response.WriteError(r.Context(), w, http.StatusBadRequest, "invalid_pagination", "Некорректные параметры пагинации")
 			return
 		}
-		paged, ok := h.usecase.(interface {
-			PageAt(context.Context, models.ArtistID, int, int) (artistusecase.ArtistPage, error)
-		})
-		if !ok {
-			response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
-			return
-		}
-		page, err = paged.PageAt(r.Context(), models.ArtistID(id.String()), limit, offset)
+		page, err = h.usecase.PageAt(r.Context(), models.ArtistID(id.String()), limit, offset)
 	} else {
 		page, err = h.usecase.Page(r.Context(), models.ArtistID(id.String()))
 	}

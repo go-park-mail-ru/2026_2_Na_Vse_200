@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
+	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
 	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/artist"
 	"2026_2_Na_Vse_200/internal/validation"
@@ -55,23 +56,26 @@ func (s *Server) GetArtistPage(ctx context.Context, req *artistv1.GetArtistPageR
 
 func encodePage(page artist.ArtistPage) *artistv1.ArtistPage {
 	result := &artistv1.ArtistPage{
-		Id:        string(page.Artist.ID),
-		Name:      page.Artist.Name,
-		Biography: page.Artist.Biography,
-		ImageUrl:  page.Artist.ImageURL,
-		Tracks:    make([]*artistv1.Track, 0, len(page.Tracks)),
-		Albums:    make([]*artistv1.Album, 0, len(page.Albums)),
+		Id:          string(page.Artist.ID),
+		Name:        page.Artist.Name,
+		Biography:   page.Artist.Biography,
+		ImageFileId: page.Artist.ImageFileID.String(),
+		ImageUrl:    mediaurl.Path(page.Artist.ImageFileID),
+		Tracks:      make([]*artistv1.Track, 0, len(page.Tracks)),
+		Albums:      make([]*artistv1.Album, 0, len(page.Albums)),
 	}
 	for _, track := range page.Tracks {
 		result.Tracks = append(result.Tracks, &artistv1.Track{
 			Id: string(track.ID), Title: track.Title, DurationMs: int64(track.DurationMS),
-			CoverUrl: track.CoverURL, Artists: encodeArtists(track.Artists),
+			CoverFileId: track.CoverFileID.String(), CoverUrl: mediaurl.Path(track.CoverFileID),
+			Artists: encodeArtists(track.Artists),
 		})
 	}
 	for _, album := range page.Albums {
 		entry := &artistv1.Album{
 			Id: string(album.ID), Title: album.Title,
-			CoverUrl: album.CoverURL, Artists: encodeArtists(album.Artists),
+			CoverFileId: album.CoverFileID.String(), CoverUrl: mediaurl.Path(album.CoverFileID),
+			Artists: encodeArtists(album.Artists),
 		}
 		if album.ReleaseDate != nil {
 			entry.ReleaseDate = timestamppb.New(*album.ReleaseDate)

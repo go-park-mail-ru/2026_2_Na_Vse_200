@@ -7,18 +7,22 @@ SET LOCAL ROLE music_owner;
 REVOKE ALL ON TABLE public.account, public.auth_session, public.media_file, public.artist,
     public.album, public.track, public.track_artist, public.album_artist, public.album_track,
     public.playlist, public.playlist_item, public.playlist_import, public.favorite_track, public.chart, public.chart_item,
-    public.listening_event, public.schema_migrations FROM PUBLIC, music_api, music_monitor;
+    public.listening_event, public.schema_migrations
+    FROM PUBLIC, music_api, music_auth, music_users, music_artist, music_monitor;
+
+-- Табличный REVOKE оставляет отдельно выданные права на столбцы.
+REVOKE UPDATE (display_name, avatar_file_id) ON TABLE public.account FROM music_api;
 
 REVOKE ALL ON FUNCTION public.set_updated_at(), public.validate_media_role(),
-    public.preserve_media_category() FROM PUBLIC, music_api, music_monitor;
+    public.preserve_media_category() FROM PUBLIC, music_api, music_auth, music_users, music_artist, music_monitor;
 
-GRANT SELECT ON TABLE public.account, public.auth_session, public.media_file, public.artist,
+GRANT SELECT ON TABLE public.account, public.media_file, public.artist,
     public.album, public.track, public.track_artist, public.album_artist, public.album_track,
     public.favorite_track, public.playlist, public.playlist_item, public.playlist_import TO music_api;
-GRANT INSERT, DELETE ON TABLE public.account, public.auth_session, public.favorite_track TO music_api;
+GRANT INSERT, DELETE ON TABLE public.account, public.favorite_track TO music_api;
 GRANT INSERT, DELETE ON TABLE public.media_file, public.playlist, public.playlist_item TO music_api;
 GRANT INSERT ON TABLE public.playlist_import TO music_api;
-GRANT UPDATE (email, password_hash, display_name, avatar_file_id, credential_version) ON TABLE public.account TO music_api;
+GRANT UPDATE (email, password_hash, credential_version) ON TABLE public.account TO music_api;
 GRANT UPDATE (title, description, cover_file_id, revision) ON TABLE public.playlist TO music_api;
 GRANT UPDATE (playlist_id, skipped_track_ids) ON TABLE public.playlist_import TO music_api;
 
@@ -28,5 +32,20 @@ GRANT UPDATE (updated_at) ON TABLE public.media_file TO music_api;
 -- При удалении аккаунта треки переходят служебному аккаунту, история удаляется.
 GRANT UPDATE (uploader_id) ON TABLE public.track TO music_api;
 GRANT SELECT (account_id), DELETE ON TABLE public.listening_event TO music_api;
+
+GRANT SELECT, INSERT, DELETE ON TABLE public.auth_session TO music_auth;
+GRANT SELECT (id, credential_version) ON TABLE public.account TO music_auth;
+-- FOR SHARE при выдаче сессии требует UPDATE хотя бы одного столбца аккаунта.
+GRANT UPDATE (updated_at) ON TABLE public.account TO music_auth;
+
+GRANT SELECT (id, email, display_name, avatar_file_id, created_at) ON TABLE public.account TO music_users;
+GRANT UPDATE (display_name, avatar_file_id) ON TABLE public.account TO music_users;
+GRANT SELECT (id, mime_type, created_at, updated_at) ON TABLE public.media_file TO music_users;
+GRANT INSERT (storage_key, mime_type, byte_size, duration_ms) ON TABLE public.media_file TO music_users;
+GRANT UPDATE (updated_at) ON TABLE public.media_file TO music_users;
+
+GRANT SELECT ON TABLE public.artist, public.album, public.track,
+    public.track_artist, public.album_artist TO music_artist;
+GRANT SELECT (id, duration_ms) ON TABLE public.media_file TO music_artist;
 
 COMMIT;

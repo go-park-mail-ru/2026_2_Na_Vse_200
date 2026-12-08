@@ -47,7 +47,7 @@ func (c *artistClient) getPage(ctx context.Context, req *artistv1.GetArtistPageR
 	page := artistusecase.ArtistPage{
 		Artist: models.Artist{
 			ID: models.ArtistID(reply.GetId()), Name: reply.GetName(),
-			Biography: reply.GetBiography(), ImageURL: reply.GetImageUrl(),
+			Biography: reply.GetBiography(), ImageFileID: rpcMediaFileID(reply.GetImageFileId(), reply.GetImageUrl()),
 		},
 		Tracks: make([]models.Track, 0, len(reply.GetTracks())),
 		Albums: make([]models.Album, 0, len(reply.GetAlbums())),
@@ -55,13 +55,13 @@ func (c *artistClient) getPage(ctx context.Context, req *artistv1.GetArtistPageR
 	for _, track := range reply.GetTracks() {
 		page.Tracks = append(page.Tracks, models.Track{
 			ID: models.TrackID(track.GetId()), Title: track.GetTitle(), DurationMS: int(track.GetDurationMs()),
-			CoverURL: track.GetCoverUrl(), Artists: decodeArtists(track.GetArtists()),
+			CoverFileID: rpcMediaFileID(track.GetCoverFileId(), track.GetCoverUrl()), Artists: decodeArtists(track.GetArtists()),
 		})
 	}
 	for _, album := range reply.GetAlbums() {
 		entry := models.Album{
 			ID: models.AlbumID(album.GetId()), Title: album.GetTitle(),
-			CoverURL: album.GetCoverUrl(), Artists: decodeArtists(album.GetArtists()),
+			CoverFileID: rpcMediaFileID(album.GetCoverFileId(), album.GetCoverUrl()), Artists: decodeArtists(album.GetArtists()),
 		}
 		if date := album.GetReleaseDate(); date != nil {
 			releaseDate := date.AsTime()

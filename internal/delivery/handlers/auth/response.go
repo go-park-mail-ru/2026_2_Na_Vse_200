@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
 	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/security"
 )
@@ -13,15 +14,10 @@ type userResponse struct {
 }
 
 func newUserResponse(user models.User) userResponse {
-	resp := userResponse{
+	return userResponse{
 		ID:          string(user.ID),
 		Email:       user.Email,
 		DisplayName: security.EscapeText(user.DisplayName),
+		AvatarURL:   mediaurl.OptionalPath(user.AvatarFileID),
 	}
-
-	if user.AvatarURL != "" {
-		avatar := user.AvatarURL
-		resp.AvatarURL = &avatar
-	}
-	return resp
 }

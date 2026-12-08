@@ -27,7 +27,7 @@ func TestProfileAvatar(t *testing.T) {
 	if err != nil || got.Email != user.Email || got.DisplayName != "New name" || got.AvatarFileID == nil || *got.AvatarFileID != avatar.ID {
 		t.Fatalf("update profile: %+v %v", got, err)
 	}
-	got, err = users.GetByID(ctx, user.ID)
+	got, err = users.GetProfile(ctx, user.ID)
 	if err != nil || got.AvatarFileID == nil || *got.AvatarFileID != avatar.ID {
 		t.Fatalf("read profile: %+v %v", got, err)
 	}

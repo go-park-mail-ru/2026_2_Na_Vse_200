@@ -90,6 +90,7 @@ type ArtistPage struct {
 	ImageUrl      string                 `protobuf:"bytes,4,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
 	Tracks        []*Track               `protobuf:"bytes,5,rep,name=tracks,proto3" json:"tracks,omitempty"`
 	Albums        []*Album               `protobuf:"bytes,6,rep,name=albums,proto3" json:"albums,omitempty"`
+	ImageFileId   string                 `protobuf:"bytes,7,opt,name=image_file_id,json=imageFileId,proto3" json:"image_file_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -166,6 +167,13 @@ func (x *ArtistPage) GetAlbums() []*Album {
 	return nil
 }
 
+func (x *ArtistPage) GetImageFileId() string {
+	if x != nil {
+		return x.ImageFileId
+	}
+	return ""
+}
+
 type ArtistRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -225,6 +233,7 @@ type Track struct {
 	DurationMs    int64                  `protobuf:"varint,3,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
 	CoverUrl      string                 `protobuf:"bytes,4,opt,name=cover_url,json=coverUrl,proto3" json:"cover_url,omitempty"`
 	Artists       []*ArtistRef           `protobuf:"bytes,5,rep,name=artists,proto3" json:"artists,omitempty"`
+	CoverFileId   string                 `protobuf:"bytes,6,opt,name=cover_file_id,json=coverFileId,proto3" json:"cover_file_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -294,6 +303,13 @@ func (x *Track) GetArtists() []*ArtistRef {
 	return nil
 }
 
+func (x *Track) GetCoverFileId() string {
+	if x != nil {
+		return x.CoverFileId
+	}
+	return ""
+}
+
 type Album struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -301,6 +317,7 @@ type Album struct {
 	ReleaseDate   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=release_date,json=releaseDate,proto3" json:"release_date,omitempty"`
 	CoverUrl      string                 `protobuf:"bytes,4,opt,name=cover_url,json=coverUrl,proto3" json:"cover_url,omitempty"`
 	Artists       []*ArtistRef           `protobuf:"bytes,5,rep,name=artists,proto3" json:"artists,omitempty"`
+	CoverFileId   string                 `protobuf:"bytes,6,opt,name=cover_file_id,json=coverFileId,proto3" json:"cover_file_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -370,6 +387,13 @@ func (x *Album) GetArtists() []*ArtistRef {
 	return nil
 }
 
+func (x *Album) GetCoverFileId() string {
+	if x != nil {
+		return x.CoverFileId
+	}
+	return ""
+}
+
 var File_artist_microservice_api_artist_v1_artist_proto protoreflect.FileDescriptor
 
 const file_artist_microservice_api_artist_v1_artist_proto_rawDesc = "" +
@@ -379,7 +403,7 @@ const file_artist_microservice_api_artist_v1_artist_proto_rawDesc = "" +
 	"\tartist_id\x18\x01 \x01(\tR\bartistId\x12\x19\n" +
 	"\x05limit\x18\x02 \x01(\x05H\x00R\x05limit\x88\x01\x01\x12\x16\n" +
 	"\x06offset\x18\x03 \x01(\x05R\x06offsetB\b\n" +
-	"\x06_limit\"\xbf\x01\n" +
+	"\x06_limit\"\xe3\x01\n" +
 	"\n" +
 	"ArtistPage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -387,23 +411,26 @@ const file_artist_microservice_api_artist_v1_artist_proto_rawDesc = "" +
 	"\tbiography\x18\x03 \x01(\tR\tbiography\x12\x1b\n" +
 	"\timage_url\x18\x04 \x01(\tR\bimageUrl\x12(\n" +
 	"\x06tracks\x18\x05 \x03(\v2\x10.artist.v1.TrackR\x06tracks\x12(\n" +
-	"\x06albums\x18\x06 \x03(\v2\x10.artist.v1.AlbumR\x06albums\"/\n" +
+	"\x06albums\x18\x06 \x03(\v2\x10.artist.v1.AlbumR\x06albums\x12\"\n" +
+	"\rimage_file_id\x18\a \x01(\tR\vimageFileId\"/\n" +
 	"\tArtistRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\x9b\x01\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xbf\x01\n" +
 	"\x05Track\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x1f\n" +
 	"\vduration_ms\x18\x03 \x01(\x03R\n" +
 	"durationMs\x12\x1b\n" +
 	"\tcover_url\x18\x04 \x01(\tR\bcoverUrl\x12.\n" +
-	"\aartists\x18\x05 \x03(\v2\x14.artist.v1.ArtistRefR\aartists\"\xb9\x01\n" +
+	"\aartists\x18\x05 \x03(\v2\x14.artist.v1.ArtistRefR\aartists\x12\"\n" +
+	"\rcover_file_id\x18\x06 \x01(\tR\vcoverFileId\"\xdd\x01\n" +
 	"\x05Album\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12=\n" +
 	"\frelease_date\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vreleaseDate\x12\x1b\n" +
 	"\tcover_url\x18\x04 \x01(\tR\bcoverUrl\x12.\n" +
-	"\aartists\x18\x05 \x03(\v2\x14.artist.v1.ArtistRefR\aartists2X\n" +
+	"\aartists\x18\x05 \x03(\v2\x14.artist.v1.ArtistRefR\aartists\x12\"\n" +
+	"\rcover_file_id\x18\x06 \x01(\tR\vcoverFileId2X\n" +
 	"\rArtistService\x12G\n" +
 	"\rGetArtistPage\x12\x1f.artist.v1.GetArtistPageRequest\x1a\x15.artist.v1.ArtistPageB>Z<2026_2_Na_Vse_200/artist-microservice/api/artist/v1;artistv1b\x06proto3"
 

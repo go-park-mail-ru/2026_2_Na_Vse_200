@@ -36,12 +36,11 @@ func (r *ArtistRepo) GetByID(ctx context.Context, id models.ArtistID) (models.Ar
 	if image != nil {
 		fileID := models.MediaFileID(*image)
 		artist.ImageFileID = &fileID
-		artist.ImageURL = mediaURL(*image)
 	}
 	return artist, nil
 }
 
-// Лимит применяется до присоединения исполнителей, чтобы вернуть целые карточки треков.
+
 func (r *ArtistRepo) Tracks(ctx context.Context, id models.ArtistID, limit, offset int) ([]models.Track, error) {
 	ctx = postgres.WithDBOperation(ctx, "artists.tracks")
 	const query = `

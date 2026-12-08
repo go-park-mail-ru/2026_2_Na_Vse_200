@@ -15,12 +15,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-type authorizerFunc func(context.Context, *authv1.CheckProfileAccessRequest) (*emptypb.Empty, error)
+type sessionClientFunc func(context.Context, *authv1.SessionRequest) (*authv1.Session, error)
 
-func (f authorizerFunc) CheckProfileAccess(ctx context.Context, req *authv1.CheckProfileAccessRequest, _ ...grpc.CallOption) (*emptypb.Empty, error) {
+func (f sessionClientFunc) GetSession(ctx context.Context, req *authv1.SessionRequest, _ ...grpc.CallOption) (*authv1.Session, error) {
 	return f(ctx, req)
 }
 
@@ -29,21 +28,24 @@ func TestProfileOperationsRejectDeniedAccessBeforeStorage(t *testing.T) {
 	const requestID = "22222222-2222-4222-8222-222222222222"
 	for _, tc := range []struct{ auth, want codes.Code }{
 		{codes.Unauthenticated, codes.Unauthenticated},
-		{codes.PermissionDenied, codes.PermissionDenied},
+		{codes.OK, codes.PermissionDenied},
 		{codes.Unavailable, codes.Unavailable},
 		{codes.DeadlineExceeded, codes.DeadlineExceeded},
 	} {
-		t.Run(tc.auth.String(), func(t *testing.T) {
+		t.Run(tc.want.String(), func(t *testing.T) {
 			checks := 0
-			auth := authorizerFunc(func(ctx context.Context, req *authv1.CheckProfileAccessRequest) (*emptypb.Empty, error) {
+			auth := sessionClientFunc(func(ctx context.Context, req *authv1.SessionRequest) (*authv1.Session, error) {
 				checks++
-				if req.GetSessionId() != "session" || req.GetTargetUserId() != userID || logger.RequestID(ctx) != requestID {
-					t.Errorf("access check lost target, session or request ID")
+				if req.GetSessionId() != "session" || logger.RequestID(ctx) != requestID {
+					t.Errorf("session lookup lost session or request ID")
 				}
 				if _, ok := ctx.Deadline(); !ok {
 					t.Error("access check has no deadline")
 				}
-				return nil, status.Error(tc.auth, "auth rejected request")
+				if tc.auth != codes.OK {
+					return nil, status.Error(tc.auth, "auth rejected request")
+				}
+				return &authv1.Session{UserId: "33333333-3333-4333-8333-333333333333"}, nil
 			})
 			server := NewServer(nil, auth)
 			ctx := logger.WithRequestID(t.Context(), requestID)
@@ -65,8 +67,8 @@ func TestProfileOperationsRejectDeniedAccessBeforeStorage(t *testing.T) {
 
 func TestUploadRejectsOversizeBeforeStorage(t *testing.T) {
 	const userID = "11111111-1111-4111-8111-111111111111"
-	server := NewServer(nil, authorizerFunc(func(context.Context, *authv1.CheckProfileAccessRequest) (*emptypb.Empty, error) {
-		return &emptypb.Empty{}, nil
+	server := NewServer(nil, sessionClientFunc(func(context.Context, *authv1.SessionRequest) (*authv1.Session, error) {
+		return &authv1.Session{UserId: userID}, nil
 	}))
 	_, err := server.UploadAvatar(t.Context(), &usersv1.UploadAvatarRequest{
 		Target: &usersv1.ProfileRequest{UserId: userID, SessionId: "session"},

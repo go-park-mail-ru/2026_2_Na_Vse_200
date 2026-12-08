@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -106,12 +107,48 @@ func newRepositoryTestAPI(cfg *config.Config, deps *repositoryTestDeps) *API {
 		}
 		return nil
 	}
-	return New(cfg, &Deps{
+	apiDeps := &Deps{
 		Auth:               authusecase.NewAuthUsecase(deps.Users, deps.Sessions, deps.Hasher),
 		CheckProfileAccess: checkAccess,
 		Catalog:            catalogusecase.New(deps.Catalog),
-		Profile:            profileusecase.NewProfileUsecase(deps.Users, profiles, blobs),
 		Artist:             artistusecase.NewArtistUsecase(artists),
 		Media:              media.NewMediaHandler(mediaRepo, blobs),
-	})
+	}
+	if profiles != nil {
+		apiDeps.Profile = localProfileService{deps.Sessions, profileusecase.NewProfileUsecase(deps.Users.GetByID, profiles, blobs)}
+	}
+	return New(cfg, apiDeps)
+}
+
+type localProfileService struct {
+	sessions authusecase.Sessions
+	profiles *profileusecase.ProfileUsecase
+}
+
+func (s localProfileService) Get(ctx context.Context, sid models.SessionID, target models.UserID) (models.User, error) {
+	session, err := s.sessions.GetSession(ctx, sid)
+	if err != nil {
+		return models.User{}, err
+	}
+	return s.profiles.Get(ctx, session.UserID, target)
+}
+
+func (s localProfileService) Update(ctx context.Context, sid models.SessionID, target models.UserID, input profileusecase.ProfileUpdateInput) (models.User, error) {
+	session, err := s.sessions.GetSession(ctx, sid)
+	if err != nil {
+		return models.User{}, err
+	}
+	return s.profiles.Update(ctx, session.UserID, target, input)
+}
+
+func (s localProfileService) UploadAvatar(ctx context.Context, sid models.SessionID, target models.UserID, image []byte) (models.User, error) {
+	session, err := s.sessions.GetSession(ctx, sid)
+	if err != nil {
+		return models.User{}, err
+	}
+	mime, err := profileusecase.DetectAvatarMIME(image)
+	if err != nil {
+		return models.User{}, err
+	}
+	return s.profiles.UploadAvatar(ctx, session.UserID, target, mime, int64(len(image)), bytes.NewReader(image))
 }

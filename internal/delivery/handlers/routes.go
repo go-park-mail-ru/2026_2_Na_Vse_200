@@ -13,23 +13,23 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/music"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/profile"
+	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 )
 
 const sessionCookieName = "session_id"
 
 type Deps struct {
-	Music                  music.Repository
-	Playlists              *playlist.Handler
-	Favorites              favorites.Repository
-	Auth                   auth.Usecase
-	Catalog                home.CatalogUsecase
-	Profile                profile.ProfileUsecase
-	Account                profile.AccountUsecase
-	Artist                 artist.ArtistUsecase
-	Media                  *media.MediaHandler
-	CheckProfileAccess     profile.CheckAccess
-	ProfileAccessInService bool
+	Music              *music.Handler
+	Playlists          *playlist.Handler
+	Favorites          favorites.Repository
+	Auth               auth.Usecase
+	Catalog            home.CatalogUsecase
+	Profile            profile.ProfileService
+	Account            profile.AccountUsecase
+	Artist             artist.ArtistUsecase
+	Media              *media.MediaHandler
+	CheckProfileAccess profile.CheckAccess
 }
 
 type API struct {
@@ -47,23 +47,19 @@ type API struct {
 }
 
 func New(cfg *config.Config, deps *Deps) *API {
-	profileAccess := deps.CheckProfileAccess
-	if deps.ProfileAccessInService {
-		profileAccess = nil
-	}
 	api := &API{
 		auth:           deps.Auth,
 		authH:          auth.New(cfg, deps.Auth),
 		home:           home.New(deps.Catalog),
-		profile:        profile.NewProfileHandler(deps.Profile, profileAccess),
 		account:        profile.NewAccountHandler(deps.Account, cfg, deps.CheckProfileAccess),
 		accountEnabled: deps.Account != nil,
 		artist:         artist.NewArtistHandler(deps.Artist),
 		media:          deps.Media,
+		music:          deps.Music,
 		playlists:      deps.Playlists,
 	}
-	if deps.Music != nil {
-		api.music = music.New(deps.Music)
+	if deps.Profile != nil {
+		api.profile = profile.NewProfileHandler(deps.Profile, sessionCookieName)
 	}
 	if deps.Favorites != nil {
 		api.favorites = favorites.NewFavoritesHandler(deps.Favorites)
@@ -81,16 +77,16 @@ func (a *API) Routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/v1/auth/logout", a.authH.Logout)
 	mux.HandleFunc("GET /api/v1/home", a.home.Home)
 
-	if a.auth != nil && a.profile != nil {
+	if a.auth != nil && a.accountEnabled {
 		authUser := middleware.WithAuth(sessionCookieName, a.auth.SessionByID)
-		if a.accountEnabled {
-			mux.Handle("PUT /api/v1/users/{id}/email", authUser(http.HandlerFunc(a.account.ChangeEmail)))
-			mux.Handle("PUT /api/v1/users/{id}/password", authUser(http.HandlerFunc(a.account.ChangePassword)))
-			mux.Handle("DELETE /api/v1/users/{id}", authUser(http.HandlerFunc(a.account.Delete)))
-		}
-		mux.Handle("GET /api/v1/users/{id}", authUser(http.HandlerFunc(a.profile.Get)))
-		mux.Handle("PUT /api/v1/users/{id}", authUser(http.HandlerFunc(a.profile.Update)))
-		mux.Handle("POST /api/v1/users/{id}/avatar", authUser(http.HandlerFunc(a.profile.UploadAvatar)))
+		mux.Handle("PUT /api/v1/users/{id}/email", authUser(http.HandlerFunc(a.account.ChangeEmail)))
+		mux.Handle("PUT /api/v1/users/{id}/password", authUser(http.HandlerFunc(a.account.ChangePassword)))
+		mux.Handle("DELETE /api/v1/users/{id}", authUser(http.HandlerFunc(a.account.Delete)))
+	}
+	if a.profile != nil {
+		mux.HandleFunc("GET /api/v1/users/{id}", a.profile.Get)
+		mux.HandleFunc("PUT /api/v1/users/{id}", a.profile.Update)
+		mux.HandleFunc("POST /api/v1/users/{id}/avatar", a.profile.UploadAvatar)
 	}
 	if a.music != nil {
 		mux.HandleFunc("GET /api/v1/search", a.music.Search)
@@ -109,7 +105,7 @@ func (a *API) Routes() *http.ServeMux {
 		mux.HandleFunc("GET /api/v1/artists/{id}", a.artist.Get)
 	}
 	if a.media != nil {
-		mux.HandleFunc("GET /api/v1/media/{id}", a.media.Get)
+		mux.HandleFunc("GET "+mediaurl.Prefix+"{id}", a.media.Get)
 		mux.HandleFunc("GET /api/v1/tracks/{id}/audio", a.media.Audio)
 	}
 	return mux

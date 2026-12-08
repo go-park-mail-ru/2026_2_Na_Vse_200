@@ -19,6 +19,12 @@ type AccountUsecase interface {
 	Delete(context.Context, models.UserID, models.UserID, string) error
 }
 
+type CheckAccess func(context.Context, models.SessionID, models.UserID) error
+
+func (check CheckAccess) authorize(w http.ResponseWriter, r *http.Request, sessionID models.SessionID, id models.UserID) bool {
+	return writeProfileError(r.Context(), w, check(r.Context(), sessionID, id), "проверка доступа к профилю")
+}
+
 type AccountHandler struct {
 	usecase     AccountUsecase
 	cfg         *config.Config

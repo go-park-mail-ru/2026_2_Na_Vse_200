@@ -106,7 +106,7 @@ func TestGet(t *testing.T) {
 	other := models.UserID("22222222-2222-2222-2222-222222222222")
 	avatar := models.MediaFileID("44444444-4444-4444-4444-444444444444")
 	users := &userRepoStub{user: models.User{Email: "andrey@example.com", DisplayName: "Андрей", AvatarFileID: &avatar}}
-	uc := NewProfileUsecase(users, &profileRepoStub{user: *users}, &blobStub{})
+	uc := NewProfileUsecase(users.GetByID, &profileRepoStub{user: *users}, &blobStub{})
 
 	t.Run("чужой id", func(t *testing.T) {
 		_, err := uc.Get(context.Background(), owner, other)
@@ -120,8 +120,8 @@ func TestGet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("err=%v", err)
 		}
-		if got.AvatarURL != avatarURLPath+string(avatar) {
-			t.Fatalf("avatar_url=%q", got.AvatarURL)
+		if got.AvatarFileID == nil || *got.AvatarFileID != avatar {
+			t.Fatalf("avatar_file_id=%v", got.AvatarFileID)
 		}
 	})
 }
@@ -129,7 +129,7 @@ func TestGet(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	owner := models.UserID("11111111-1111-1111-1111-111111111111")
 	users := &userRepoStub{user: models.User{Email: "old@example.com", DisplayName: "Старое"}}
-	uc := NewProfileUsecase(users, &profileRepoStub{user: *users}, &blobStub{})
+	uc := NewProfileUsecase(users.GetByID, &profileRepoStub{user: *users}, &blobStub{})
 
 	got, err := uc.Update(context.Background(), owner, owner, ProfileUpdateInput{
 		Email: "Old@Example.com", DisplayName: "Андрей",
@@ -147,7 +147,7 @@ func TestUploadAvatar(t *testing.T) {
 	users := &userRepoStub{user: models.User{Email: "a@b.co", DisplayName: "A"}}
 	media := &mediaRepoStub{}
 	blobs := &blobStub{}
-	uc := NewProfileUsecase(users, &profileRepoStub{user: *users, media: media}, blobs)
+	uc := NewProfileUsecase(users.GetByID, &profileRepoStub{user: *users, media: media}, blobs)
 
 	pngHeader := append([]byte{
 		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -156,7 +156,7 @@ func TestUploadAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err=%v", err)
 	}
-	if got.AvatarFileID == nil || got.AvatarURL == "" {
+	if got.AvatarFileID == nil || *got.AvatarFileID == "" {
 		t.Fatalf("avatar not set: %+v", got)
 	}
 	if len(blobs.saved) != 1 {
@@ -183,7 +183,7 @@ func TestGetErrors(t *testing.T) {
 	dbErr := errors.New("db unavailable")
 	for _, want := range []error{models.ErrUserNotFound, dbErr} {
 		users := &userRepoStub{err: want}
-		uc := NewProfileUsecase(users, nil, nil)
+		uc := NewProfileUsecase(users.GetByID, nil, nil)
 		_, err := uc.Get(context.Background(), "user-1", "user-1")
 		if errors.Is(want, models.ErrUserNotFound) {
 			want = models.ErrUnauthorized

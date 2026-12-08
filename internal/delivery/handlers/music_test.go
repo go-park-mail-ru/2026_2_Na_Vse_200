@@ -10,12 +10,14 @@ import (
 
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
+	"2026_2_Na_Vse_200/internal/delivery/handlers/music"
 	"2026_2_Na_Vse_200/internal/delivery/response"
 	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/internal/usecase/catalog"
 )
 
 func TestSearchPagination(t *testing.T) {
-	api := New(&config.Config{}, &Deps{Music: musicRepositoryStub{
+	api := newMusicTestAPI(musicRepositoryStub{
 		search: func(_ context.Context, query models.SearchQuery) (models.SearchResult, error) {
 			want := models.SearchQuery{Text: "лес", Kind: models.SearchAll, Limit: 2, Offset: 3}
 			if query != want {
@@ -26,7 +28,7 @@ func TestSearchPagination(t *testing.T) {
 				Artists: []models.Artist{{ID: "artist-1"}},
 			}, nil
 		},
-	}})
+	})
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/search?q=+%D0%BB%D0%B5%D1%81+&limit=1&offset=3", nil)
 	recorder := httptest.NewRecorder()
 	api.Routes().ServeHTTP(recorder, request)
@@ -56,6 +58,7 @@ func TestSearchValidation(t *testing.T) {
 		wantQuery   *models.SearchQuery
 	}{
 		{name: "unknown type", queryString: "?type=playlists", wantStatus: http.StatusBadRequest, wantError: models.CodeValidationFailed},
+		{name: "unknown type with invalid limit", queryString: "?type=playlists&limit=bad", wantStatus: http.StatusBadRequest, wantError: models.CodeValidationFailed},
 		{name: "invalid limit", queryString: "?limit=bad", wantStatus: http.StatusBadRequest, wantError: "invalid_pagination"},
 		{name: "negative offset", queryString: "?offset=-1", wantStatus: http.StatusBadRequest, wantError: "invalid_pagination"},
 		{name: "empty search", queryString: "?q=++", wantStatus: http.StatusOK},
@@ -70,7 +73,7 @@ func TestSearchValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			searchCalls := 0
-			api := New(&config.Config{}, &Deps{Music: musicRepositoryStub{
+			api := newMusicTestAPI(musicRepositoryStub{
 				search: func(_ context.Context, query models.SearchQuery) (models.SearchResult, error) {
 					searchCalls++
 					if tt.wantQuery == nil || query != *tt.wantQuery {
@@ -78,7 +81,7 @@ func TestSearchValidation(t *testing.T) {
 					}
 					return models.SearchResult{}, errors.New("catalog unavailable")
 				},
-			}})
+			})
 			recorder := httptest.NewRecorder()
 			api.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/search"+tt.queryString, nil))
 			if recorder.Code != tt.wantStatus {
@@ -119,7 +122,7 @@ func TestAlbumRoute(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := New(&config.Config{}, &Deps{Music: musicRepositoryStub{
+			api := newMusicTestAPI(musicRepositoryStub{
 				album: func(_ context.Context, id models.AlbumID) (models.AlbumPage, error) {
 					if tt.id != albumID || id != albumID {
 						t.Errorf("unexpected repository album ID: %q", id)
@@ -129,7 +132,7 @@ func TestAlbumRoute(t *testing.T) {
 						Tracks: []models.Track{{ID: "track-2"}, {ID: "track-1"}},
 					}, tt.repoError
 				},
-			}})
+			})
 			recorder := httptest.NewRecorder()
 			api.Routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/albums/"+tt.id, nil))
 			if recorder.Code != tt.wantStatus {
@@ -165,6 +168,10 @@ type searchResponse struct {
 type musicRepositoryStub struct {
 	search func(context.Context, models.SearchQuery) (models.SearchResult, error)
 	album  func(context.Context, models.AlbumID) (models.AlbumPage, error)
+}
+
+func newMusicTestAPI(repo musicRepositoryStub) *API {
+	return New(&config.Config{}, &Deps{Music: music.New(catalog.NewSearch(repo), repo)})
 }
 
 func (s musicRepositoryStub) Search(ctx context.Context, query models.SearchQuery) (models.SearchResult, error) {

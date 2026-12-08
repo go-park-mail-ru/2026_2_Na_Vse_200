@@ -16,9 +16,6 @@ x-pg-client: &pg-client
   PGSSLMODE: disable
   PGCONNECT_TIMEOUT: "5"
 
-x-runtime-db: &runtime-db
-  PGPASSWORD: ${MUSIC_API_PASSWORD:?Set MUSIC_API_PASSWORD in .env}
-
 services:
   db:
     image: postgres:18-alpine
@@ -58,6 +55,9 @@ services:
       PGAPPNAME: music-bootstrap
       MUSIC_MIGRATOR_PASSWORD: ${MUSIC_MIGRATOR_PASSWORD:?Set MUSIC_MIGRATOR_PASSWORD in .env}
       MUSIC_API_PASSWORD: ${MUSIC_API_PASSWORD:?Set MUSIC_API_PASSWORD in .env}
+      MUSIC_AUTH_PASSWORD: ${MUSIC_AUTH_PASSWORD:?Set MUSIC_AUTH_PASSWORD in .env}
+      MUSIC_USERS_PASSWORD: ${MUSIC_USERS_PASSWORD:?Set MUSIC_USERS_PASSWORD in .env}
+      MUSIC_ARTIST_PASSWORD: ${MUSIC_ARTIST_PASSWORD:?Set MUSIC_ARTIST_PASSWORD in .env}
       MUSIC_MONITOR_PASSWORD: ${MUSIC_MONITOR_PASSWORD:?Set MUSIC_MONITOR_PASSWORD in .env}
     volumes:
       - ./db/admin/roles.sql:/admin/roles.sql:ro
@@ -97,8 +97,8 @@ services:
     entrypoint: ["/app/auth"]
     command: []
     environment:
-      <<: *runtime-db
-      POSTGRES_DSN: "postgres://music_api@db:5432/music?sslmode=disable&application_name=music-auth&connect_timeout=5&pool_max_conns=4"
+      PGPASSWORD: ${MUSIC_AUTH_PASSWORD:?Set MUSIC_AUTH_PASSWORD in .env}
+      POSTGRES_DSN: "postgres://music_auth@db:5432/music?sslmode=disable&application_name=music-auth&connect_timeout=5&pool_max_conns=4"
       AUTH_GRPC_ADDR: ":50051"
       AUTH_METRICS_ADDR: ":9092"
       APP_SESSION_TTL: ${APP_SESSION_TTL:-24h}
@@ -122,8 +122,8 @@ services:
     entrypoint: ["/app/users"]
     command: []
     environment:
-      <<: *runtime-db
-      POSTGRES_DSN: "postgres://music_api@db:5432/music?sslmode=disable&application_name=music-users&connect_timeout=5&pool_max_conns=4"
+      PGPASSWORD: ${MUSIC_USERS_PASSWORD:?Set MUSIC_USERS_PASSWORD in .env}
+      POSTGRES_DSN: "postgres://music_users@db:5432/music?sslmode=disable&application_name=music-users&connect_timeout=5&pool_max_conns=4"
       USERS_GRPC_ADDR: ":50053"
       USERS_METRICS_ADDR: ":9094"
       AUTH_GRPC_TARGET: "auth:50051"
@@ -149,8 +149,8 @@ services:
     entrypoint: ["/app/artist"]
     command: []
     environment:
-      <<: *runtime-db
-      POSTGRES_DSN: "postgres://music_api@db:5432/music?sslmode=disable&application_name=music-artist&connect_timeout=5&pool_max_conns=2"
+      PGPASSWORD: ${MUSIC_ARTIST_PASSWORD:?Set MUSIC_ARTIST_PASSWORD in .env}
+      POSTGRES_DSN: "postgres://music_artist@db:5432/music?sslmode=disable&application_name=music-artist&connect_timeout=5&pool_max_conns=2"
       ARTIST_GRPC_ADDR: ":50052"
       ARTIST_METRICS_ADDR: ":9093"
       APP_SHUTDOWN_TIMEOUT: ${APP_SHUTDOWN_TIMEOUT:-10s}
@@ -172,7 +172,7 @@ services:
     <<: *backend
     command: ["server"]
     environment:
-      <<: *runtime-db
+      PGPASSWORD: ${MUSIC_API_PASSWORD:?Set MUSIC_API_PASSWORD in .env}
       POSTGRES_DSN: "postgres://music_api@db:5432/music?sslmode=disable&application_name=music-api&connect_timeout=5&pool_max_conns=${MUSIC_API_POOL_MAX_CONNS:-8}"
       MUSIC_API_POOL_ACQUIRE_TIMEOUT: ${MUSIC_API_POOL_ACQUIRE_TIMEOUT:-250ms}
       APP_ADDR: ":8080"

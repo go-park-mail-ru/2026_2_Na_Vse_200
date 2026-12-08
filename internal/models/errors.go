@@ -20,3 +20,8 @@ var (
 type ValidationError struct{ Fields map[string]string }
 
 func (e *ValidationError) Error() string { return "validation failed" }
+
+var (
+	ErrDependencyUnavailable = errors.New("dependency unavailable")
+	ErrDependencyTimeout     = errors.New("dependency timed out")
+)
