@@ -25,7 +25,9 @@ func WithDBOperation(ctx context.Context, operation string) context.Context {
 }
 
 // QueryTracer пишет события pgx через логгер из контекста запроса.
-type QueryTracer struct{}
+type QueryTracer struct {
+	acquireTimeout time.Duration
+}
 
 var _ pgx.QueryTracer = QueryTracer{}
 

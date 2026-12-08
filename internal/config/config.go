@@ -10,21 +10,22 @@ import (
 
 // Config содержит настройки приложения.
 type Config struct {
-	LogLevel        string
-	LogFormat       string
-	Addr            string
-	AllowedOrigin   string // Пустое значение означает отсутствие отдельного origin для фронтенда.
-	AllowedMethods  string
-	AllowedHeaders  string
-	CookieSecure    bool
-	SessionTTL      time.Duration
-	ShutdownTimeout time.Duration
-	PostgreSQLDSN   string
-	MediaRoot       string
-	AuthTarget      string
-	ArtistTarget    string
-	UsersTarget     string
-	MetricsAddr     string
+	LogLevel           string
+	LogFormat          string
+	Addr               string
+	AllowedOrigin      string // Пустое значение означает отсутствие отдельного origin для фронтенда.
+	AllowedMethods     string
+	AllowedHeaders     string
+	CookieSecure       bool
+	SessionTTL         time.Duration
+	ShutdownTimeout    time.Duration
+	PostgreSQLDSN      string
+	PoolAcquireTimeout time.Duration
+	MediaRoot          string
+	AuthTarget         string
+	ArtistTarget       string
+	UsersTarget        string
+	MetricsAddr        string
 }
 
 // Load читает настройки из окружения и возвращает ошибку при неверном формате значения.
@@ -55,6 +56,10 @@ func Load() (cfg Config, err error) {
 	}
 
 	cfg.ShutdownTimeout, err = env.Duration("APP_SHUTDOWN_TIMEOUT", 10*time.Second)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.PoolAcquireTimeout, err = env.Duration("MUSIC_API_POOL_ACQUIRE_TIMEOUT", 250*time.Millisecond)
 	if err != nil {
 		return Config{}, err
 	}

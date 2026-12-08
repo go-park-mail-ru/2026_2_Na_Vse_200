@@ -22,7 +22,7 @@ func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
 		return err
 	}
 	ctx = logger.WithContext(ctx)
-	pool, err := postgres.Connect(ctx, cfg.PostgreSQLDSN)
+	pool, err := postgres.ConnectWithAcquireTimeout(ctx, cfg.PostgreSQLDSN, cfg.PoolAcquireTimeout)
 	if err != nil {
 		return err
 	}

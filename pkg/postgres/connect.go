@@ -10,6 +10,10 @@ import (
 )
 
 func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	return ConnectWithAcquireTimeout(ctx, dsn, 0)
+}
+
+func ConnectWithAcquireTimeout(ctx context.Context, dsn string, acquireTimeout time.Duration) (*pgxpool.Pool, error) {
 	if dsn == "" {
 		return nil, errors.New("конфигурация: POSTGRES_DSN не задан")
 	}
@@ -17,7 +21,7 @@ func Connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("postgresql: %w", err)
 	}
-	cfg.ConnConfig.Tracer = QueryTracer{}
+	cfg.ConnConfig.Tracer = QueryTracer{acquireTimeout: acquireTimeout}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("postgresql: %w", err)
