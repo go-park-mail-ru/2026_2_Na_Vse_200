@@ -23,6 +23,7 @@ import (
 )
 
 const testArtistID = "aaaaaaaa-0000-4000-8000-000000000001"
+const testArtistMediaID = "aaaaaaaa-0000-4000-8000-000000000003"
 
 func TestArtistPageThroughGRPC(t *testing.T) {
 	listener := bufconn.Listen(1 << 20)
@@ -59,10 +60,15 @@ func TestArtistPageThroughGRPC(t *testing.T) {
 				t.Fatalf("HTTP %d: %s", w.Code, w.Body)
 			}
 			var page struct {
-				ID     string
-				Tracks []struct{ Title string }
+				ID       string
+				ImageURL string `json:"image_url"`
+				Tracks   []struct {
+					Title    string
+					CoverURL string `json:"cover_url"`
+				}
 				Albums []struct {
 					ReleaseDate string `json:"release_date"`
+					CoverURL    string `json:"cover_url"`
 				}
 			}
 			if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
@@ -71,6 +77,10 @@ func TestArtistPageThroughGRPC(t *testing.T) {
 			if page.ID != testArtistID || len(page.Tracks) != 1 || page.Tracks[0].Title != tc.title ||
 				len(page.Albums) != 1 || page.Albums[0].ReleaseDate != "2001-02-03" {
 				t.Fatalf("неверный ответ: %s", w.Body)
+			}
+			wantURL := "/api/v1/media/" + testArtistMediaID
+			if page.ImageURL != wantURL || page.Tracks[0].CoverURL != wantURL || page.Albums[0].CoverURL != wantURL {
+				t.Fatalf("неверные ссылки на изображения: %s", w.Body)
 			}
 		})
 	}
@@ -95,14 +105,17 @@ func (artistPageRepo) GetByID(_ context.Context, id models.ArtistID) (models.Art
 	if id != testArtistID {
 		return models.Artist{}, models.ErrArtistNotFound
 	}
-	return models.Artist{ID: id, Name: "Artist"}, nil
+	fileID := models.MediaFileID(testArtistMediaID)
+	return models.Artist{ID: id, Name: "Artist", ImageFileID: &fileID}, nil
 }
 
 func (artistPageRepo) Tracks(_ context.Context, _ models.ArtistID, limit, offset int) ([]models.Track, error) {
-	return []models.Track{{ID: "bbbbbbbb-0000-4000-8000-000000000001", Title: fmt.Sprintf("%d/%d", limit, offset)}}, nil
+	fileID := models.MediaFileID(testArtistMediaID)
+	return []models.Track{{ID: "bbbbbbbb-0000-4000-8000-000000000001", Title: fmt.Sprintf("%d/%d", limit, offset), CoverFileID: &fileID}}, nil
 }
 
 func (artistPageRepo) Albums(context.Context, models.ArtistID, int, int) ([]models.Album, error) {
 	release := time.Date(2001, time.February, 3, 0, 0, 0, 0, time.UTC)
-	return []models.Album{{ID: "cccccccc-0000-4000-8000-000000000001", ReleaseDate: &release}}, nil
+	fileID := models.MediaFileID(testArtistMediaID)
+	return []models.Album{{ID: "cccccccc-0000-4000-8000-000000000001", ReleaseDate: &release, CoverFileID: &fileID}}, nil
 }

@@ -3,12 +3,12 @@ package postgres
 import (
 	"context"
 	"errors"
-	"io"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
 
 	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/internal/usecase/playlist"
 )
 
 var playlistCols = []string{"id", "title", "description", "cover_file_id"}
@@ -22,32 +22,15 @@ func playlistRow(cover any) *sqlmock.Rows {
 	return sqlmock.NewRows(playlistCols).AddRow("pl1", "Для тренировки", "бег", cover)
 }
 
-type fakeBlobs struct {
-	saved     []string
-	removed   []string
-	saveErr   error
-	removeErr error
-}
-
-func (b *fakeBlobs) Save(key string, _ io.Reader) error {
-	b.saved = append(b.saved, key)
-	return b.saveErr
-}
-
-func (b *fakeBlobs) Remove(key string) error {
-	b.removed = append(b.removed, key)
-	return b.removeErr
-}
-
-func newPlaylistRepo(t *testing.T, blobs playlistBlobs) (*PlaylistRepo, sqlmock.Sqlmock) {
+func newPlaylistRepo(t *testing.T) (*PlaylistRepo, sqlmock.Sqlmock) {
 	t.Helper()
 	pool, mock := newMockPool(t)
-	return &PlaylistRepo{pool: pool, blobs: blobs}, mock
+	return &PlaylistRepo{pool: pool}, mock
 }
 
 // TestPlaylistList проверяет карточки плейлистов владельца с числом треков.
 func TestPlaylistList(t *testing.T) {
-	repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+	repo, mock := newPlaylistRepo(t)
 	owner := "11111111-1111-4111-8111-111111111111"
 	mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "title", "description", "cover_file_id", "track_count"}).
@@ -78,7 +61,7 @@ func TestPlaylistGet(t *testing.T) {
 	id := "22222222-2222-4222-8222-222222222222"
 
 	t.Run("found", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
 			WillReturnRows(playlistRow("c1"))
@@ -95,7 +78,7 @@ func TestPlaylistGet(t *testing.T) {
 	})
 
 	t.Run("not found", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
 			WillReturnRows(sqlmock.NewRows(playlistCols))
@@ -109,9 +92,9 @@ func TestPlaylistGet(t *testing.T) {
 
 // TestPlaylistSaveCreate проверяет создание плейлиста без обложки.
 func TestPlaylistSaveCreate(t *testing.T) {
-	repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+	repo, mock := newPlaylistRepo(t)
 	owner := "11111111-1111-4111-8111-111111111111"
-	input := models.PlaylistInput{Name: "Новый", Description: "тест"}
+	input := playlist.WriteInput{Name: "Новый", Description: "тест"}
 
 	mock.ExpectBegin()
 	mock.ExpectQuery("INSERT INTO playlist").WithArgs(owner, input.Name, input.Description, nil).
@@ -119,7 +102,8 @@ func TestPlaylistSaveCreate(t *testing.T) {
 	mock.ExpectQuery("WITH selected_tracks").WithArgs("pl1").WillReturnRows(trackRows())
 	mock.ExpectCommit()
 
-	page, err := repo.Save(context.Background(), models.UserID(owner), "", input)
+	result, err := repo.Write(context.Background(), models.UserID(owner), input)
+	page := result.Import.Playlist
 	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -133,15 +117,17 @@ func TestPlaylistSaveCreate(t *testing.T) {
 
 // TestPlaylistSaveUpdateWithCover проверяет обновление плейлиста с новой обложкой.
 func TestPlaylistSaveUpdateWithCover(t *testing.T) {
-	blobs := &fakeBlobs{}
-	repo, mock := newPlaylistRepo(t, blobs)
+	repo, mock := newPlaylistRepo(t)
 	owner := "11111111-1111-4111-8111-111111111111"
-	input := models.PlaylistInput{Name: "Обновлённый", Description: "тест", Cover: []byte("jpeg"), CoverMIME: "image/jpeg"}
+	input := playlist.WriteInput{
+		ID: "pl1", Name: "Обновлённый", Description: "тест",
+		Cover: &models.MediaFile{StorageKey: "images/playlists/new.jpg", MIMEType: "image/jpeg", ByteSize: 4},
+	}
 
 	mock.ExpectBegin()
 	mock.ExpectQuery(playlistForUpdateQuery).WithArgs(owner, nil, "pl1").
 		WillReturnRows(playlistRow("old-cover"))
-	mock.ExpectQuery("INSERT INTO media_file").WithArgs(sqlmock.AnyArg(), input.CoverMIME, len(input.Cover)).
+	mock.ExpectQuery("INSERT INTO media_file").WithArgs(input.Cover.StorageKey, input.Cover.MIMEType, input.Cover.ByteSize).
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("new-cover"))
 	mock.ExpectQuery("UPDATE playlist AS p").WithArgs("pl1", input.Name, input.Description, models.MediaFileID("new-cover")).
 		WillReturnRows(playlistRow("new-cover"))
@@ -150,29 +136,27 @@ func TestPlaylistSaveUpdateWithCover(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"storage_key"}).AddRow("covers/old.jpg"))
 	mock.ExpectCommit()
 
-	page, err := repo.Save(context.Background(), models.UserID(owner), "pl1", input)
+	result, err := repo.Write(context.Background(), models.UserID(owner), input)
+	page := result.Import.Playlist
 	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	if page.CoverFileID == nil || *page.CoverFileID != "new-cover" {
 		t.Errorf("обложка: %+v", page.CoverFileID)
 	}
-	if len(blobs.saved) != 1 {
-		t.Errorf("обложка не сохранена в хранилище: %v", blobs.saved)
-	}
-	if len(blobs.removed) != 1 || blobs.removed[0] != "covers/old.jpg" {
-		t.Errorf("старая обложка не удалена: %v", blobs.removed)
+	if result.OldCoverKey != "covers/old.jpg" {
+		t.Errorf("ключ прежней обложки: %q", result.OldCoverKey)
 	}
 }
 
 // TestPlaylistImport проверяет первичный импорт и повторный импорт по legacy ID.
 func TestPlaylistImport(t *testing.T) {
 	owner := "11111111-1111-4111-8111-111111111111"
-	input := models.PlaylistInput{Name: "Импорт", Description: ""}
+	input := playlist.WriteInput{Name: "Импорт", LegacyID: "legacy-7"}
 	valid := "33333333-3333-4333-8333-333333333333"
 
 	t.Run("first import", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectExec("INSERT INTO playlist_import").WithArgs(owner, "legacy-7").
 			WillReturnResult(sqlmock.NewResult(0, 1))
@@ -185,7 +169,10 @@ func TestPlaylistImport(t *testing.T) {
 		mock.ExpectQuery("WITH selected_tracks").WithArgs("pl1").WillReturnRows(trackRows())
 		mock.ExpectCommit()
 
-		result, err := repo.Import(context.Background(), models.UserID(owner), "legacy-7", input, []string{valid, "bad-id"})
+		write := input
+		write.TrackIDs = []string{valid, "bad-id"}
+		written, err := repo.Write(context.Background(), models.UserID(owner), write)
+		result := written.Import
 		if err != nil {
 			t.Fatalf("Import: %v", err)
 		}
@@ -198,7 +185,7 @@ func TestPlaylistImport(t *testing.T) {
 	})
 
 	t.Run("duplicate import", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectExec("INSERT INTO playlist_import").WithArgs(owner, "legacy-7").
 			WillReturnResult(sqlmock.NewResult(0, 0))
@@ -210,7 +197,10 @@ func TestPlaylistImport(t *testing.T) {
 		mock.ExpectQuery("WITH selected_tracks").WithArgs("pl1").WillReturnRows(trackRows())
 		mock.ExpectRollback()
 
-		result, err := repo.Import(context.Background(), models.UserID(owner), "legacy-7", input, []string{valid})
+		write := input
+		write.TrackIDs = []string{valid}
+		written, err := repo.Write(context.Background(), models.UserID(owner), write)
+		result := written.Import
 		if err != nil {
 			t.Fatalf("Import: %v", err)
 		}
@@ -232,7 +222,7 @@ func TestPlaylistChangeTracks(t *testing.T) {
 	id := "22222222-2222-4222-8222-222222222222"
 
 	t.Run("add", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		track := "33333333-3333-4333-8333-333333333333"
 		mock.ExpectBegin()
 		mock.ExpectQuery(playlistForUpdateQuery).WithArgs(owner, id, id).
@@ -255,7 +245,7 @@ func TestPlaylistChangeTracks(t *testing.T) {
 	})
 
 	t.Run("add unpublished", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		track := "44444444-4444-4444-8444-444444444444"
 		mock.ExpectBegin()
 		mock.ExpectQuery(playlistForUpdateQuery).WithArgs(owner, id, id).
@@ -272,7 +262,7 @@ func TestPlaylistChangeTracks(t *testing.T) {
 	})
 
 	t.Run("remove", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		track := "55555555-5555-4555-8555-555555555555"
 		mock.ExpectBegin()
 		mock.ExpectQuery(playlistForUpdateQuery).WithArgs(owner, id, id).
@@ -297,7 +287,7 @@ func TestPlaylistDelete(t *testing.T) {
 	id := "22222222-2222-4222-8222-222222222222"
 
 	t.Run("without cover", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery(playlistForUpdateQuery).WithArgs(owner, id, id).
 			WillReturnRows(playlistRow(nil))
@@ -305,14 +295,13 @@ func TestPlaylistDelete(t *testing.T) {
 			WillReturnResult(sqlmock.NewResult(0, 1))
 		mock.ExpectCommit()
 
-		if err := repo.Delete(context.Background(), models.UserID(owner), id); err != nil {
-			t.Fatalf("Delete: %v", err)
+		if key, err := repo.Delete(context.Background(), models.UserID(owner), id); err != nil || key != "" {
+			t.Fatalf("Delete: %q, %v", key, err)
 		}
 	})
 
 	t.Run("with cover", func(t *testing.T) {
-		blobs := &fakeBlobs{}
-		repo, mock := newPlaylistRepo(t, blobs)
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery(playlistForUpdateQuery).WithArgs(owner, id, id).
 			WillReturnRows(playlistRow("c1"))
@@ -322,11 +311,8 @@ func TestPlaylistDelete(t *testing.T) {
 			WillReturnRows(sqlmock.NewRows([]string{"storage_key"}).AddRow("covers/c1.jpg"))
 		mock.ExpectCommit()
 
-		if err := repo.Delete(context.Background(), models.UserID(owner), id); err != nil {
-			t.Fatalf("Delete: %v", err)
-		}
-		if len(blobs.removed) != 1 || blobs.removed[0] != "covers/c1.jpg" {
-			t.Errorf("обложка не удалена из хранилища: %v", blobs.removed)
+		if key, err := repo.Delete(context.Background(), models.UserID(owner), id); err != nil || key != "covers/c1.jpg" {
+			t.Fatalf("Delete: %q, %v", key, err)
 		}
 	})
 }
@@ -337,7 +323,7 @@ func TestPlaylistCover(t *testing.T) {
 	id := "22222222-2222-4222-8222-222222222222"
 
 	t.Run("own cover", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
 			WillReturnRows(playlistRow("c1"))
@@ -354,7 +340,7 @@ func TestPlaylistCover(t *testing.T) {
 	})
 
 	t.Run("foreign file id", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t, &fakeBlobs{})
+		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
 			WillReturnRows(playlistRow("c1"))

@@ -1,7 +1,6 @@
 package profile
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,13 +10,10 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/delivery/response"
 	"2026_2_Na_Vse_200/internal/models"
 	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
 	"2026_2_Na_Vse_200/internal/validation"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 )
 
 const (
@@ -26,38 +22,40 @@ const (
 	avatarField   = "avatar"
 )
 
-type ProfileUsecase interface {
-	Get(ctx context.Context, sessionUserID, requestedID models.UserID) (models.User, error)
-	Update(ctx context.Context, sessionUserID, requestedID models.UserID, in profileusecase.ProfileUpdateInput) (models.User, error)
-	UploadAvatar(ctx context.Context, sessionUserID, requestedID models.UserID, mimeType string, size int64, body io.Reader) (models.User, error)
+type ProfileService interface {
+	Get(ctx context.Context, sessionID models.SessionID, requestedID models.UserID) (models.User, error)
+	Update(ctx context.Context, sessionID models.SessionID, requestedID models.UserID, in profileusecase.ProfileUpdateInput) (models.User, error)
+	UploadAvatar(ctx context.Context, sessionID models.SessionID, requestedID models.UserID, image []byte) (models.User, error)
 }
-
-type CheckAccess func(context.Context, models.SessionID, models.UserID) error
 
 type ProfileHandler struct {
-	usecase     ProfileUsecase
-	checkAccess CheckAccess
+	profiles   ProfileService
+	cookieName string
 }
 
-func NewProfileHandler(usecase ProfileUsecase, checkAccess CheckAccess) *ProfileHandler {
-	return &ProfileHandler{usecase: usecase, checkAccess: checkAccess}
+func NewProfileHandler(profiles ProfileService, cookieName string) *ProfileHandler {
+	return &ProfileHandler{profiles: profiles, cookieName: cookieName}
+}
+
+func (h *ProfileHandler) sessionID(w http.ResponseWriter, r *http.Request) (models.SessionID, bool) {
+	cookie, err := r.Cookie(h.cookieName)
+	if err != nil || cookie.Value == "" {
+		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
+		return "", false
+	}
+	return models.SessionID(cookie.Value), true
 }
 
 func (h *ProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
-	session, ok := middleware.SessionFromContext(r.Context())
+	sessionID, ok := h.sessionID(w, r)
 	if !ok {
-		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 		return
 	}
 	requestedID, ok := parseUserID(w, r)
 	if !ok {
 		return
 	}
-	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
-		return
-	}
-
-	user, err := h.usecase.Get(r.Context(), session.UserID, requestedID)
+	user, err := h.profiles.Get(r.Context(), sessionID, requestedID)
 	if !writeProfileError(r.Context(), w, err, "чтение профиля") {
 		return
 	}
@@ -71,9 +69,8 @@ func (h *ProfileHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
-	session, ok := middleware.SessionFromContext(r.Context())
+	sessionID, ok := h.sessionID(w, r)
 	if !ok {
-		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 		return
 	}
 	requestedID, ok := parseUserID(w, r)
@@ -96,11 +93,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, form.Fields)
 		return
 	}
-	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
-		return
-	}
-
-	user, err := h.usecase.Update(r.Context(), session.UserID, requestedID, profileusecase.ProfileUpdateInput{
+	user, err := h.profiles.Update(r.Context(), sessionID, requestedID, profileusecase.ProfileUpdateInput{
 		Email:       form.Email,
 		DisplayName: form.DisplayName,
 	})
@@ -117,9 +110,8 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
-	session, ok := middleware.SessionFromContext(r.Context())
+	sessionID, ok := h.sessionID(w, r)
 	if !ok {
-		response.WriteError(r.Context(), w, http.StatusUnauthorized, models.CodeUnauthorized, models.MsgUnauthorized)
 		return
 	}
 	requestedID, ok := parseUserID(w, r)
@@ -147,25 +139,13 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
 	}
-	mimeType, err := profileusecase.DetectAvatarMIME(data)
-	if err != nil || len(data) == 0 || int64(len(data)) > profileusecase.MaxAvatarBytes {
+	if len(data) == 0 || int64(len(data)) > profileusecase.MaxAvatarBytes {
 		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
 			avatarField: "Нужен JPEG, PNG или WebP до 2 МБ",
 		})
 		return
 	}
-	if h.checkAccess != nil && !h.checkAccess.authorize(w, r, session.ID, requestedID) {
-		return
-	}
-
-	user, err := h.usecase.UploadAvatar(
-		r.Context(),
-		session.UserID,
-		requestedID,
-		mimeType,
-		int64(len(data)),
-		bytes.NewReader(data),
-	)
+	user, err := h.profiles.UploadAvatar(r.Context(), sessionID, requestedID, data)
 	if !writeProfileError(r.Context(), w, err, "загрузка аватара") {
 		return
 	}
@@ -181,10 +161,6 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 type updateRequest struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
-}
-
-func (check CheckAccess) authorize(w http.ResponseWriter, r *http.Request, sessionID models.SessionID, id models.UserID) bool {
-	return writeProfileError(r.Context(), w, check(r.Context(), sessionID, id), "проверка доступа к профилю")
 }
 
 func parseUserID(w http.ResponseWriter, r *http.Request) (models.UserID, bool) {
@@ -204,9 +180,9 @@ func writeProfileError(ctx context.Context, w http.ResponseWriter, err error, ca
 	switch {
 	case errors.As(err, &validationErr):
 		response.WriteFieldsError(ctx, w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, validationErr.Fields)
-	case status.Code(err) == codes.Unavailable:
+	case errors.Is(err, models.ErrDependencyUnavailable):
 		response.WriteError(ctx, w, http.StatusServiceUnavailable, models.CodeInternal, models.MsgInternal)
-	case status.Code(err) == codes.DeadlineExceeded:
+	case errors.Is(err, models.ErrDependencyTimeout):
 		response.WriteError(ctx, w, http.StatusGatewayTimeout, models.CodeInternal, models.MsgInternal)
 	case errors.Is(err, models.ErrForbidden):
 		response.WriteError(ctx, w, http.StatusForbidden, models.CodeForbidden, models.MsgForbidden)

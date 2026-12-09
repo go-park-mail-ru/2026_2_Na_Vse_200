@@ -1,26 +1,19 @@
 package postgres
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"uuid"
 
 	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/internal/usecase/playlist"
 	"2026_2_Na_Vse_200/pkg/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog"
 )
 
 const _playlistColumns = `p.id::text, p.title, p.description, p.cover_file_id::text`
-
-type playlistBlobs interface {
-	Save(string, io.Reader) error
-	Remove(string) error
-}
 
 type playlistLock uint8
 
@@ -36,22 +29,13 @@ const (
 	_skipUnavailableTracks
 )
 
-type playlistWrite struct {
-	id       string
-	legacyID string
-	input    models.PlaylistInput
-	trackIDs []string
-}
-
-// PlaylistRepo stores playlists in PostgreSQL and their cover images in local storage.
+// PlaylistRepo stores playlists and cover metadata in PostgreSQL.
 type PlaylistRepo struct {
-	pool  dbPool
-	blobs playlistBlobs
+	pool dbPool
 }
 
-// NewPlaylistRepo creates a repository for playlists and cover images.
-func NewPlaylistRepo(pool *pgxpool.Pool, blobs playlistBlobs) *PlaylistRepo {
-	return &PlaylistRepo{pool: pool, blobs: blobs}
+func NewPlaylistRepo(pool *pgxpool.Pool) *PlaylistRepo {
+	return &PlaylistRepo{pool: pool}
 }
 
 func scanPlaylist(row pgx.Row, target *models.PlaylistPage, extra ...any) error {
@@ -140,119 +124,106 @@ func (r *PlaylistRepo) Get(ctx context.Context, owner models.UserID, id string) 
 	return withPlaylistTracks(ctx, tx, playlist)
 }
 
-// Save creates a playlist or updates an existing one when id is provided.
-func (r *PlaylistRepo) Save(
-	ctx context.Context,
-	owner models.UserID,
-	id string,
-	input models.PlaylistInput,
-) (models.PlaylistPage, error) {
-	ctx = postgres.WithDBOperation(ctx, "playlist.save")
-	result, err := r.save(ctx, owner, playlistWrite{id: id, input: input})
-	return result.Playlist, err
-}
-
-// Import creates a playlist once for each owner and legacy ID.
-func (r *PlaylistRepo) Import(
+// FindImport reads a completed import before the usecase saves a new cover.
+func (r *PlaylistRepo) FindImport(
 	ctx context.Context,
 	owner models.UserID,
 	legacyID string,
-	input models.PlaylistInput,
-	trackIDs []string,
 ) (models.PlaylistImportResult, error) {
-	ctx = postgres.WithDBOperation(ctx, "playlist.import")
-	return r.save(ctx, owner, playlistWrite{legacyID: legacyID, input: input, trackIDs: trackIDs})
+	ctx = postgres.WithDBOperation(ctx, "playlist.import.find")
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return models.PlaylistImportResult{}, err
+	}
+	defer tx.Rollback(ctx)
+	return readPlaylistImport(ctx, tx, owner, legacyID, _playlistRead)
 }
 
-func (r *PlaylistRepo) save(
+// Write stores playlist changes and cover metadata in the same transaction.
+func (r *PlaylistRepo) Write(
 	ctx context.Context,
 	owner models.UserID,
-	write playlistWrite,
-) (models.PlaylistImportResult, error) {
-	var result models.PlaylistImportResult
+	write playlist.WriteInput,
+) (playlist.WriteResult, error) {
+	operation := "playlist.save"
+	if write.LegacyID != "" {
+		operation = "playlist.import"
+	}
+	ctx = postgres.WithDBOperation(ctx, operation)
+	var result playlist.WriteResult
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return result, fmt.Errorf("begin playlist write: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	if write.legacyID != "" {
+	if write.LegacyID != "" {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO playlist_import (owner_id, legacy_id) VALUES ($1::uuid, $2)
-			ON CONFLICT DO NOTHING`, string(owner), write.legacyID)
+			ON CONFLICT DO NOTHING`, string(owner), write.LegacyID)
 		if err != nil {
 			return result, fmt.Errorf("reserve playlist import: %w", err)
 		}
 		if tag.RowsAffected() == 0 {
-			return readPlaylistImport(ctx, tx, owner, write.legacyID)
+			result.Import, err = readPlaylistImport(ctx, tx, owner, write.LegacyID, _playlistForUpdate)
+			return result, err
 		}
 	}
 
 	var page models.PlaylistPage
-	if write.id != "" {
-		page, err = playlistForOwner(ctx, tx, owner, write.id, _playlistForUpdate)
+	if write.ID != "" {
+		page, err = playlistForOwner(ctx, tx, owner, write.ID, _playlistForUpdate)
 		if err != nil {
 			return result, err
 		}
 	}
 
 	previousCover := page.CoverFileID
-	newCover, discardCover, err := r.saveCover(ctx, tx, write.input)
-	defer func() {
-		if discardCover != nil {
-			discardCover()
+	if write.Cover != nil {
+		var newCover models.MediaFileID
+		err := tx.QueryRow(ctx, `
+			INSERT INTO media_file (storage_key, mime_type, byte_size) VALUES ($1, $2, $3)
+			RETURNING id::text`, write.Cover.StorageKey, write.Cover.MIMEType, write.Cover.ByteSize).Scan(&newCover)
+		if err != nil {
+			return result, fmt.Errorf("insert playlist cover metadata: %w", err)
 		}
-	}()
-	if err != nil {
-		return result, err
-	}
-
-	if newCover != "" {
-		// saveCover returns the metadata ID in the playlist transaction.
 		page.CoverFileID = &newCover
 	}
-	if err := writePlaylist(ctx, tx, owner, &page, write.input); err != nil {
+	if err := writePlaylist(ctx, tx, owner, &page, write.Name, write.Description); err != nil {
 		return result, err
 	}
 
-	if write.legacyID != "" {
-		result.SkippedTrackIDs, err = appendPlaylistTracks(ctx, tx, page.ID, write.trackIDs, _skipUnavailableTracks)
+	if write.LegacyID != "" {
+		result.Import.SkippedTrackIDs, err = appendPlaylistTracks(ctx, tx, page.ID, write.TrackIDs, _skipUnavailableTracks)
 		if err != nil {
 			return result, err
 		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE playlist_import SET playlist_id = $3::uuid, skipped_track_ids = $4
 			WHERE owner_id = $1::uuid AND legacy_id = $2`,
-			string(owner), write.legacyID, string(page.ID), result.SkippedTrackIDs,
+			string(owner), write.LegacyID, string(page.ID), result.Import.SkippedTrackIDs,
 		); err != nil {
 			return result, fmt.Errorf("complete playlist import: %w", err)
 		}
 	}
-	result.Playlist, err = withPlaylistTracks(ctx, tx, page)
+	result.Import.Playlist, err = withPlaylistTracks(ctx, tx, page)
 	if err != nil {
 		return result, err
 	}
 
-	var oldKey string
-	if newCover != "" {
-		oldKey, err = deletePlaylistCover(ctx, tx, previousCover)
+	if write.Cover != nil {
+		result.OldCoverKey, err = deletePlaylistCover(ctx, tx, previousCover)
 		if err != nil {
 			return result, err
 		}
 	}
-	err = tx.Commit(ctx)
-	if err == nil || !errors.Is(err, pgx.ErrTxCommitRollback) {
-		// A connection failure can leave the commit outcome unknown. Keep the new
-		// blob so any committed playlist still has its cover.
-		discardCover = nil
-	}
-	if err != nil {
+	if err := tx.Commit(ctx); err != nil {
+		if !errors.Is(err, pgx.ErrTxCommitRollback) {
+			return result, fmt.Errorf("%w: %w", playlist.ErrCommitUnknown, err)
+		}
 		return result, fmt.Errorf("commit playlist write: %w", err)
 	}
-	if oldKey != "" {
-		r.removeBlob(ctx, oldKey)
-	}
-	result.Created = write.id == ""
+	result.Import.Created = write.ID == ""
 	return result, nil
 }
 
@@ -261,6 +232,7 @@ func readPlaylistImport(
 	tx pgx.Tx,
 	owner models.UserID,
 	legacyID string,
+	lock playlistLock,
 ) (models.PlaylistImportResult, error) {
 	var (
 		canonical *string
@@ -269,13 +241,15 @@ func readPlaylistImport(
 	if err := tx.QueryRow(ctx, `
 		SELECT playlist_id::text, skipped_track_ids FROM playlist_import
 		WHERE owner_id = $1::uuid AND legacy_id = $2`, string(owner), legacyID).
-		Scan(&canonical, &result.SkippedTrackIDs); err != nil {
+		Scan(&canonical, &result.SkippedTrackIDs); errors.Is(err, pgx.ErrNoRows) && lock == _playlistRead {
+		return result, models.ErrPlaylistNotFound
+	} else if err != nil {
 		return result, fmt.Errorf("read playlist import: %w", err)
 	}
 	if canonical == nil {
 		return result, models.ErrPlaylistImportDeleted
 	}
-	page, err := playlistForOwner(ctx, tx, owner, *canonical, _playlistForUpdate)
+	page, err := playlistForOwner(ctx, tx, owner, *canonical, lock)
 	if errors.Is(err, models.ErrPlaylistNotFound) {
 		return result, models.ErrPlaylistImportDeleted
 	}
@@ -286,54 +260,25 @@ func readPlaylistImport(
 	return result, err
 }
 
-func (r *PlaylistRepo) saveCover(
-	ctx context.Context,
-	tx pgx.Tx,
-	input models.PlaylistInput,
-) (models.MediaFileID, func(), error) {
-	if len(input.Cover) == 0 {
-		return "", nil, nil
-	}
-	extension := ".jpg"
-	if input.CoverMIME == "image/png" {
-		extension = ".png"
-	}
-	key := models.PlaylistCoverPrefix + uuid.New().String() + extension
-	if err := r.blobs.Save(key, bytes.NewReader(input.Cover)); err != nil {
-		return "", nil, fmt.Errorf("save playlist cover: %w", err)
-	}
-	discard := func() { r.removeBlob(ctx, key) }
-
-	var fileID models.MediaFileID
-	if err := tx.QueryRow(ctx, `
-		INSERT INTO media_file (storage_key, mime_type, byte_size) VALUES ($1, $2, $3)
-		RETURNING id::text`, key, input.CoverMIME, len(input.Cover),
-	).Scan(&fileID); err != nil {
-		discard()
-		return "", nil, fmt.Errorf("insert playlist cover metadata: %w", err)
-	}
-	return fileID, discard, nil
-}
-
 func writePlaylist(
 	ctx context.Context,
 	tx pgx.Tx,
 	owner models.UserID,
 	page *models.PlaylistPage,
-	input models.PlaylistInput,
+	name, description string,
 ) error {
 	if page.ID == "" {
 		return scanPlaylist(tx.QueryRow(ctx, `
 			INSERT INTO playlist AS p (owner_id, title, description, cover_file_id)
 			VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING `+_playlistColumns,
-			string(owner), input.Name, input.Description, page.CoverFileID,
+			string(owner), name, description, page.CoverFileID,
 		), page)
 	}
 	return scanPlaylist(tx.QueryRow(ctx, `
 		UPDATE playlist AS p
 		SET title = $2, description = $3, cover_file_id = $4::uuid, revision = revision + 1
 		WHERE p.id = $1::uuid RETURNING `+_playlistColumns,
-		string(page.ID), input.Name, input.Description, page.CoverFileID,
+		string(page.ID), name, description, page.CoverFileID,
 	), page)
 }
 
@@ -429,32 +374,29 @@ func (r *PlaylistRepo) ChangeTracks(
 	return playlist, tx.Commit(ctx)
 }
 
-// Delete removes a playlist and its uploaded cover.
-func (r *PlaylistRepo) Delete(ctx context.Context, owner models.UserID, id string) error {
+// Delete removes a playlist and returns the storage key after the transaction commits.
+func (r *PlaylistRepo) Delete(ctx context.Context, owner models.UserID, id string) (string, error) {
 	ctx = postgres.WithDBOperation(ctx, "playlist.delete")
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback(ctx)
 	playlist, err := playlistForOwner(ctx, tx, owner, id, _playlistForUpdate)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM playlist WHERE id = $1::uuid", string(playlist.ID)); err != nil {
-		return err
+		return "", err
 	}
 	key, err := deletePlaylistCover(ctx, tx, playlist.CoverFileID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit playlist deletion: %w", err)
+		return "", fmt.Errorf("commit playlist deletion: %w", err)
 	}
-	if key != "" {
-		r.removeBlob(ctx, key)
-	}
-	return nil
+	return key, nil
 }
 
 func deletePlaylistCover(ctx context.Context, tx pgx.Tx, cover *models.MediaFileID) (string, error) {
@@ -470,16 +412,6 @@ func deletePlaylistCover(ctx context.Context, tx pgx.Tx, cover *models.MediaFile
 		return "", fmt.Errorf("delete previous playlist cover: %w", err)
 	}
 	return key, nil
-}
-
-func (r *PlaylistRepo) removeBlob(ctx context.Context, key string) {
-	if err := r.blobs.Remove(key); err != nil {
-		zerolog.Ctx(ctx).Error().
-			Str("operation", "playlist.cover.remove").
-			Str("storage_key", key).
-			Err(err).
-			Msg("remove playlist cover")
-	}
 }
 
 // Cover returns the cover metadata when the playlist belongs to the given owner.

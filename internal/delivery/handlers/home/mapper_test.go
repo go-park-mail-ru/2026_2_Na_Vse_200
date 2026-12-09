@@ -3,21 +3,20 @@ package home
 import (
 	"testing"
 	"time"
+
+	"2026_2_Na_Vse_200/internal/models"
 )
 
-func TestOptionalString(t *testing.T) {
-	if got := optionalString(""); got != nil {
-		t.Errorf("для пустой строки вернулось %q, ожидался nil", *got)
+func TestTrackResponsesCoverURL(t *testing.T) {
+	id := models.MediaFileID("11111111-1111-4111-8111-111111111111")
+	got := NewTrackResponses([]models.Track{{CoverFileID: &id}, {}})
+	if got[1].CoverURL != nil {
+		t.Errorf("у трека без обложки ссылка %q, ожидался nil", *got[1].CoverURL)
 	}
 
-	const url = "https://cdn.example.com/covers/1001.jpg"
-	got := optionalString(url)
-	if got == nil {
-		t.Fatal("для непустой строки вернулся nil")
-	}
-
-	if *got != url {
-		t.Errorf("значение = %q, ожидалось %q", *got, url)
+	const want = "/api/v1/media/11111111-1111-4111-8111-111111111111"
+	if got[0].CoverURL == nil || *got[0].CoverURL != want {
+		t.Fatalf("ожидалась ссылка на обложку %q, получено %+v", want, got[0])
 	}
 }
 

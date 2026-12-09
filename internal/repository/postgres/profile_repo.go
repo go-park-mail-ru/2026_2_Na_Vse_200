@@ -13,22 +13,39 @@ import (
 
 var _ ports.ProfileRepository = (*UserRepo)(nil)
 
+const profileColumns = `id::text, email, display_name, avatar_file_id::text, created_at`
+
+func (r *UserRepo) GetProfile(ctx context.Context, id models.UserID) (models.User, error) {
+	ctx = postgres.WithDBOperation(ctx, "profile.get")
+	const query = `SELECT ` + profileColumns + ` FROM account WHERE id = $1::uuid`
+	return scanProfile(r.pool.QueryRow(ctx, query, string(id)))
+}
+
+func scanProfile(row pgx.Row) (models.User, error) {
+	var user models.User
+	err := row.Scan(&user.ID, &user.Email, &user.DisplayName, &user.AvatarFileID, &user.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) || isInvalidID(err) {
+		return models.User{}, models.ErrUserNotFound
+	}
+	return user, err
+}
+
 func (r *UserRepo) UpdateProfile(ctx context.Context, id models.UserID, email, displayName string) (models.User, error) {
 	ctx = postgres.WithDBOperation(ctx, "profile.update")
 	const query = `
  UPDATE account SET display_name = $3
  WHERE id = $1::uuid AND email = $2
- RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version`
+ RETURNING ` + profileColumns
 	var user models.User
 	err := pgx.BeginFunc(ctx, r.transactions, func(tx pgx.Tx) error {
 		var err error
-		user, err = scanUser(tx.QueryRow(ctx, query, string(id), email, displayName))
+		user, err = scanProfile(tx.QueryRow(ctx, query, string(id), email, displayName))
 		return err
 	})
 	if isEmailConflict(err) {
 		return models.User{}, models.ErrEmailTaken
 	}
-	if errors.Is(err, pgx.ErrNoRows) || isInvalidID(err) {
+	if errors.Is(err, models.ErrUserNotFound) {
 		return models.User{}, models.ErrUserNotFound
 	}
 	if err != nil {
@@ -74,13 +91,6 @@ func setAvatar(ctx context.Context, db rowQuerier, id models.UserID, fileID mode
 	const query = `
  UPDATE account SET avatar_file_id = $2::uuid
  WHERE id = $1::uuid
- RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version`
-	user, err := scanUser(db.QueryRow(ctx, query, string(id), string(fileID)))
-	if errors.Is(err, pgx.ErrNoRows) || isInvalidID(err) {
-		return models.User{}, models.ErrUserNotFound
-	}
-	if err != nil {
-		return models.User{}, fmt.Errorf("set avatar: %w", err)
-	}
-	return user, nil
+ RETURNING ` + profileColumns
+	return scanProfile(db.QueryRow(ctx, query, string(id), string(fileID)))
 }

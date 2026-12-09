@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
@@ -84,7 +83,6 @@ func readArtists(ctx context.Context, db catalogReader, query string, args ...an
 		if image != nil {
 			fileID := models.MediaFileID(*image)
 			artist.ImageFileID = &fileID
-			artist.ImageURL = mediaURL(*image)
 		}
 		artists = append(artists, artist)
 	}
@@ -134,7 +132,6 @@ func readTracks(ctx context.Context, pool catalogReader, query string, args ...a
 		if coverID != nil {
 			fileID := models.MediaFileID(*coverID)
 			track.CoverFileID = &fileID
-			track.CoverURL = mediaURL(*coverID)
 		}
 
 		index, exists := trackIndexes[track.ID]
@@ -194,7 +191,6 @@ func readAlbums(ctx context.Context, pool catalogReader, query string, args ...a
 		if coverID != nil {
 			fileID := models.MediaFileID(*coverID)
 			album.CoverFileID = &fileID
-			album.CoverURL = mediaURL(*coverID)
 		}
 
 		index, exists := albumIndexes[album.ID]
@@ -218,12 +214,4 @@ func readAlbums(ctx context.Context, pool catalogReader, query string, args ...a
 	}
 
 	return albums, nil
-}
-
-func mediaURL(fileID string) string {
-	fileID = strings.TrimSpace(fileID)
-	if fileID == "" {
-		return ""
-	}
-	return "/api/v1/media/" + fileID
 }

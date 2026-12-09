@@ -67,7 +67,7 @@ func (c *authClient) CheckProfileAccess(ctx context.Context, id models.SessionID
 	case codes.PermissionDenied:
 		return models.ErrForbidden
 	default:
-		return err
+		return mapRPCDependencyError(err)
 	}
 }
 

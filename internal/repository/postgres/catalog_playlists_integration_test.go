@@ -10,6 +10,7 @@ import (
 	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
 	"2026_2_Na_Vse_200/internal/storage"
+	playlistusecase "2026_2_Na_Vse_200/internal/usecase/playlist"
 )
 
 func TestRK3CatalogAndPlaylists(t *testing.T) {
@@ -87,15 +88,20 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	playlists := postgres.NewPlaylistRepo(pool, blobs)
+	playlists := playlistusecase.New(postgres.NewPlaylistRepo(pool), blobs)
 	input := models.PlaylistInput{Name: "Imported", Description: "description", Cover: []byte("first blob"), CoverMIME: "image/png"}
-	imported, err := playlists.Import(ctx, owner, "m21-first", input, []string{second, draft, first, second})
+	importInput := playlistusecase.ImportInput{
+		Playlist: input, LegacyID: "m21-first", SourceAccountID: string(owner),
+		TrackIDs: []string{second, draft, first, second},
+	}
+	imported, err := playlists.Import(ctx, owner, importInput)
 	playlist := imported.Playlist
 	if err != nil || !imported.Created || !slices.Equal(imported.SkippedTrackIDs, []string{draft}) ||
 		!slices.Equal(trackIDs(playlist.Tracks), []string{second, first}) || playlist.CoverFileID == nil {
 		t.Fatalf("import: %+v, %v", imported, err)
 	}
-	again, err := playlists.Import(ctx, owner, "m21-first", input, []string{draft})
+	importInput.TrackIDs = []string{draft}
+	again, err := playlists.Import(ctx, owner, importInput)
 	if err != nil || again.Created || again.Playlist.ID != playlist.ID ||
 		!slices.Equal(again.SkippedTrackIDs, []string{draft}) {
 		t.Fatalf("replayed import: %+v, %v", again, err)
@@ -171,7 +177,7 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 	if err := playlists.Delete(ctx, owner, string(playlist.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := playlists.Import(ctx, owner, "m21-first", input, nil); !errors.Is(err, models.ErrPlaylistImportDeleted) {
+	if _, err := playlists.Import(ctx, owner, importInput); !errors.Is(err, models.ErrPlaylistImportDeleted) {
 		t.Fatalf("replay after deletion: %v", err)
 	}
 	if data, err := blobs.Open(newCover.StorageKey); err == nil {

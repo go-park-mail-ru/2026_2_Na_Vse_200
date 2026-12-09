@@ -5,6 +5,7 @@ import (
 	"time"
 	"uuid"
 
+	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
 	"2026_2_Na_Vse_200/internal/models"
 	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
 )
@@ -56,7 +57,7 @@ func newPageResponse(page artistusecase.ArtistPage) (pageResponse, error) {
 		ID:        id,
 		Name:      page.Artist.Name,
 		Biography: page.Artist.Biography,
-		ImageURL:  optionalString(page.Artist.ImageURL),
+		ImageURL:  mediaurl.OptionalPath(page.Artist.ImageFileID),
 		Tracks:    tracks,
 		Albums:    albums,
 	}, nil
@@ -77,7 +78,7 @@ func newTrackResponses(tracks []models.Track) ([]trackResponse, error) {
 			ID:         id,
 			Title:      track.Title,
 			DurationMS: track.DurationMS,
-			CoverURL:   optionalString(track.CoverURL),
+			CoverURL:   mediaurl.OptionalPath(track.CoverFileID),
 			Artists:    artists,
 		})
 	}
@@ -99,7 +100,7 @@ func newAlbumResponses(albums []models.Album) ([]albumResponse, error) {
 			ID:          id,
 			Title:       album.Title,
 			ReleaseDate: formatReleaseDate(album.ReleaseDate),
-			CoverURL:    optionalString(album.CoverURL),
+			CoverURL:    mediaurl.OptionalPath(album.CoverFileID),
 			Artists:     artists,
 		})
 	}
@@ -127,13 +128,6 @@ func idToString(raw string) (string, error) {
 		return "", err
 	}
 	return id.String(), nil
-}
-
-func optionalString(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
 }
 
 func formatReleaseDate(value *time.Time) *string {

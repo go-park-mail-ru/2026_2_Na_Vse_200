@@ -3,12 +3,9 @@ BEGIN;
 DO $$
 DECLARE
     user_id uuid;
-    avatar_id uuid;
+    cover_id uuid;
     check_playlist_id uuid;
-    session_id uuid := gen_random_uuid();
     probe_id uuid := gen_random_uuid();
-    saved_name text;
-    account_version bigint;
 BEGIN
     IF current_user <> 'music_api' OR session_user <> 'music_api' THEN
         RAISE EXCEPTION 'connect as music_api';
@@ -16,24 +13,15 @@ BEGIN
 
     INSERT INTO public.account (email, password_hash, display_name)
     VALUES (probe_id || '@example.invalid', 'fixture-hash', 'DB check')
-    RETURNING id, credential_version INTO user_id, account_version;
-
-    INSERT INTO public.auth_session (id, account_id, expires_at, credential_version)
-    VALUES (session_id, user_id, now() + interval '1 hour', account_version);
+    RETURNING id INTO user_id;
 
     INSERT INTO public.media_file (storage_key, mime_type, byte_size)
     VALUES ('checks/' || probe_id || '.png', 'image/png', 1)
-    RETURNING id INTO avatar_id;
-
-    UPDATE public.account SET avatar_file_id = avatar_id, display_name = 'DB check updated'
-    WHERE id = user_id RETURNING display_name INTO saved_name;
-    IF saved_name IS DISTINCT FROM 'DB check updated' THEN
-        RAISE EXCEPTION 'profile update did not return the expected row';
-    END IF;
+    RETURNING id INTO cover_id;
 
     UPDATE public.account SET credential_version = credential_version + 1 WHERE id = user_id;
 
-    INSERT INTO public.playlist (owner_id, title) VALUES (user_id, 'DB check playlist')
+    INSERT INTO public.playlist (owner_id, title, cover_file_id) VALUES (user_id, 'DB check playlist', cover_id)
     RETURNING id INTO check_playlist_id;
     INSERT INTO public.playlist_import (owner_id, legacy_id) VALUES (user_id, probe_id::text);
     UPDATE public.playlist_import SET playlist_id = check_playlist_id, skipped_track_ids = '{}'
@@ -46,12 +34,12 @@ BEGIN
     WHERE uploader_id = user_id;
     DELETE FROM public.listening_event WHERE account_id = user_id;
     DELETE FROM public.account WHERE id = user_id;
-    IF EXISTS (SELECT FROM public.auth_session WHERE id = session_id) THEN
-        RAISE EXCEPTION 'account deletion did not clear the session';
-    END IF;
-    DELETE FROM public.media_file WHERE id = avatar_id;
+    DELETE FROM public.media_file WHERE id = cover_id;
 
     IF has_table_privilege('public.account', 'TRUNCATE')
+       OR has_table_privilege('public.auth_session', 'SELECT,INSERT,DELETE')
+       OR has_column_privilege('public.account', 'display_name', 'UPDATE')
+       OR has_column_privilege('public.account', 'avatar_file_id', 'UPDATE')
        OR has_column_privilege('public.track', 'title', 'UPDATE')
        OR has_column_privilege('public.media_file', 'mime_type', 'UPDATE')
        OR pg_has_role('music_owner', 'SET') THEN

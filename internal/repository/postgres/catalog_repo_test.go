@@ -48,10 +48,10 @@ func TestHomeTracks(t *testing.T) {
 	if len(first.Artists) != 2 || first.Artists[0].ID != "a1" || first.Artists[1].ID != "a2" {
 		t.Errorf("исполнители не собраны из двух строк: %+v", first.Artists)
 	}
-	if first.CoverFileID == nil || first.CoverURL != "/api/v1/media/cover1" {
-		t.Errorf("обложка: %+v, url %q", first.CoverFileID, first.CoverURL)
+	if first.CoverFileID == nil || *first.CoverFileID != "cover1" {
+		t.Errorf("обложка: %+v", first.CoverFileID)
 	}
-	if tracks[1].CoverFileID != nil || tracks[1].CoverURL != "" {
+	if tracks[1].CoverFileID != nil {
 		t.Errorf("обложка без файла должна остаться пустой: %+v", tracks[1].CoverFileID)
 	}
 }
@@ -72,8 +72,8 @@ func TestHomeArtists(t *testing.T) {
 	if len(artists) != 2 {
 		t.Fatalf("исполнителей = %d, ожидалось 2", len(artists))
 	}
-	if artists[0].ImageFileID == nil || artists[0].ImageURL != "/api/v1/media/img1" {
-		t.Errorf("изображение: %+v, url %q", artists[0].ImageFileID, artists[0].ImageURL)
+	if artists[0].ImageFileID == nil || *artists[0].ImageFileID != "img1" {
+		t.Errorf("изображение: %+v", artists[0].ImageFileID)
 	}
 	if artists[1].ImageFileID != nil {
 		t.Errorf("без изображения ImageFileID должен быть nil: %+v", artists[1].ImageFileID)

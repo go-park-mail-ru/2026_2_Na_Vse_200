@@ -4,7 +4,14 @@ PostgreSQL, пул `pgxpool` и параметризованный SQL. [Мод�
 
 ## ДЗ 3. Учебный стенд
 
-В Compose работают HTTP API, Auth, Users, Artist и один PostgreSQL 18. `db-roles` создаёт роли, `migrate` применяет миграции, `db-grants` выдаёт права. Приложения и `db-check` подключаются под `music_api`, мигратор — под `music_migrator`, `db-monitor` — под `music_monitor`. [Настройка ролей](admin/roles.sql) · [Права API](admin/grants.sql)
+В Compose работают HTTP API, Auth, Users, Artist и один PostgreSQL 18. `db-roles` создаёт роли, `migrate` применяет миграции, `db-grants` выдаёт права. Мигратор подключается под `music_migrator`, мониторинг — под `music_monitor`. [Настройка ролей](admin/roles.sql) · [Права сервисов](admin/grants.sql)
+
+| Роль | Операции |
+|---|---|
+| `music_api` | Регистрация, вход, изменение учётных данных, удаление аккаунта, каталог, избранное и плейлисты |
+| `music_auth` | Выдача, проверка и удаление сессий, чтение ID аккаунта и версии его учётных данных |
+| `music_users` | Чтение профиля, изменение имени и загрузка аватара |
+| `music_artist` | Чтение исполнителей, альбомов и треков |
 
 | Операция | Целевой p95 |
 |---|---:|
@@ -14,7 +21,7 @@ PostgreSQL, пул `pgxpool` и параметризованный SQL. [Мод�
 
 ### Запуск и проверка прав
 
-Скопируйте `.env.example` в `.env` и задайте четыре разных пароля. Если старый том инициализировали с другими паролями, выберите новое имя Compose-проекта. Команды выполняются из корня репозитория в Bash с `curl` и `jq`. [Шаблон `.env`](../.env.example)
+Для нового стенда скопируйте `.env.example` в `.env` и задайте семь разных паролей. Для существующего стенда добавьте `MUSIC_AUTH_PASSWORD`, `MUSIC_USERS_PASSWORD` и `MUSIC_ARTIST_PASSWORD`, сохранив пароль администратора созданной базы. Команды выполняются из корня репозитория в Bash с `curl` и `jq`. [Шаблон `.env`](../.env.example)
 
 ```bash
 export DOCKER_HTTP_PORT=18080 DOCKER_POSTGRES_PORT=15433
@@ -25,13 +32,14 @@ docker compose -p "$project" up --build --wait
 curl -fsS "$base/health"
 bash db/checks/http.sh "$base" "$project"
 docker compose -p "$project" run --rm --no-deps -T db-check -f /checks/api.sql
+docker compose -p "$project" run --rm --no-deps -T db-roles -f /checks/service-roles.sql
 ```
 
-`http.sh` подтверждает роль `music_api` и проверяет, что имена `O'Connor` и `select 1` сохраняются как текст. `api.sql` проверяет разрешённые записи, отказ в `CREATE TABLE` и чтении `schema_migrations`, затем откатывает изменения.
+`http.sh` подтверждает роль `music_api` и проверяет, что имена `O'Connor` и `select 1` сохраняются как текст. `api.sql` проверяет разрешённые записи и ограничения API. `service-roles.sql` проверяет SQL-права Auth, Users и Artist через `SET LOCAL ROLE`. Оба SQL-скрипта откатывают тестовые записи.
 
 ### Сеть и пул
 
-Из 100 соединений три зарезервированы для суперпользователей. Пулы API, Auth, Users и Artist ограничены 8, 4, 4 и 2 соединениями соответственно. С двумя подключениями для проверок это 20 из 30 соединений роли `music_api`. Вместе с 4 подключениями мигратора, 3 для мониторинга и 5 в запасе бюджет стенда составляет 32 соединения.
+Из 100 соединений три зарезервированы для суперпользователей. Пулы API, Auth, Users и Artist по умолчанию используют до 8, 4, 4 и 2 соединений. Лимиты их ролей — 30, 8, 8 и 4. С двумя подключениями для проверок, четырьмя для мигратора, тремя для мониторинга и пятью в запасе бюджет стенда составляет 32 соединения.
 
 ```bash
 docker compose -p "$project" run --rm --no-deps -T db-roles -f - <<'SQL'

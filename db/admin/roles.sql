@@ -2,7 +2,11 @@
 \set VERBOSITY terse
 \getenv migrator_password MUSIC_MIGRATOR_PASSWORD
 \getenv api_password MUSIC_API_PASSWORD
+\getenv auth_password MUSIC_AUTH_PASSWORD
+\getenv users_password MUSIC_USERS_PASSWORD
+\getenv artist_password MUSIC_ARTIST_PASSWORD
 \getenv monitor_password MUSIC_MONITOR_PASSWORD
+\getenv admin_password PGPASSWORD
 
 BEGIN;
 SET LOCAL log_min_duration_statement = -1;
@@ -19,13 +23,17 @@ END;
 $$;
 
 SELECT format('CREATE ROLE %I', name)
-FROM (VALUES ('music_owner'), ('music_migrator'), ('music_api'), ('music_monitor')) AS roles(name)
+FROM (VALUES ('music_owner'), ('music_migrator'), ('music_api'), ('music_auth'),
+             ('music_users'), ('music_artist'), ('music_monitor')) AS roles(name)
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = roles.name)
 \gexec
 
 ALTER ROLE music_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL;
 ALTER ROLE music_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 4;
 ALTER ROLE music_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 30;
+ALTER ROLE music_auth LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 8;
+ALTER ROLE music_users LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 8;
+ALTER ROLE music_artist LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 4;
 ALTER ROLE music_monitor LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 3;
 
 GRANT music_owner TO music_migrator WITH INHERIT FALSE, SET TRUE, ADMIN FALSE;
@@ -37,7 +45,8 @@ BEGIN
         SELECT FROM pg_auth_members m
         JOIN pg_roles member ON member.oid = m.member
         JOIN pg_roles parent ON parent.oid = m.roleid
-        WHERE member.rolname IN ('music_owner', 'music_migrator', 'music_api', 'music_monitor')
+        WHERE member.rolname IN ('music_owner', 'music_migrator', 'music_api', 'music_auth',
+                                 'music_users', 'music_artist', 'music_monitor')
           AND NOT ((member.rolname = 'music_migrator' AND parent.rolname = 'music_owner')
                 OR (member.rolname = 'music_monitor' AND parent.rolname = 'pg_read_all_stats'))
     ) THEN
@@ -47,36 +56,41 @@ BEGIN
     IF EXISTS (
         SELECT FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba
         WHERE d.datname = current_database()
-          AND r.rolname IN ('music_migrator', 'music_api', 'music_monitor')
+          AND r.rolname IN ('music_migrator', 'music_api', 'music_auth',
+                            'music_users', 'music_artist', 'music_monitor')
     ) THEN
         RAISE EXCEPTION 'a service login owns the music database';
     END IF;
 END;
 $$;
 
-CREATE FUNCTION pg_temp.set_music_passwords(migrator text, api text, monitor text)
+CREATE FUNCTION pg_temp.set_music_passwords(
+    admin text, migrator text, api text, auth text, users_service text, artist text, monitor text)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-    IF coalesce(migrator, '') = '' OR coalesce(api, '') = '' OR coalesce(monitor, '') = ''
-       OR migrator = api OR migrator = monitor OR api = monitor THEN
+    IF (SELECT count(DISTINCT NULLIF(password, ''))
+        FROM unnest(ARRAY[admin, migrator, api, auth, users_service, artist, monitor]) AS p(password)) <> 7 THEN
         RAISE EXCEPTION 'service passwords must be nonempty and distinct';
     END IF;
     EXECUTE format('ALTER ROLE music_migrator PASSWORD %L', migrator);
     EXECUTE format('ALTER ROLE music_api PASSWORD %L', api);
+    EXECUTE format('ALTER ROLE music_auth PASSWORD %L', auth);
+    EXECUTE format('ALTER ROLE music_users PASSWORD %L', users_service);
+    EXECUTE format('ALTER ROLE music_artist PASSWORD %L', artist);
     EXECUTE format('ALTER ROLE music_monitor PASSWORD %L', monitor);
 END;
 $$;
 
-SELECT pg_temp.set_music_passwords($1, $2, $3)
-\bind :migrator_password :api_password :monitor_password
+SELECT pg_temp.set_music_passwords($1, $2, $3, $4, $5, $6, $7)
+\bind :admin_password :migrator_password :api_password :auth_password :users_password :artist_password :monitor_password
 \g
 
-REVOKE ALL ON DATABASE music FROM PUBLIC, music_migrator, music_api, music_monitor;
-GRANT CONNECT ON DATABASE music TO music_migrator, music_api, music_monitor;
+REVOKE ALL ON DATABASE music FROM PUBLIC, music_migrator, music_api, music_auth, music_users, music_artist, music_monitor;
+GRANT CONNECT ON DATABASE music TO music_migrator, music_api, music_auth, music_users, music_artist, music_monitor;
 
 ALTER SCHEMA public OWNER TO music_owner;
-REVOKE ALL ON SCHEMA public FROM PUBLIC, music_migrator, music_api, music_monitor;
-GRANT USAGE ON SCHEMA public TO music_api, music_monitor;
+REVOKE ALL ON SCHEMA public FROM PUBLIC, music_migrator, music_api, music_auth, music_users, music_artist, music_monitor;
+GRANT USAGE ON SCHEMA public TO music_api, music_auth, music_users, music_artist, music_monitor;
 
 SELECT format('ALTER TABLE public.%I OWNER TO music_owner', c.relname)
 FROM pg_class c
@@ -100,10 +114,13 @@ WHERE p.pronamespace = 'public'::regnamespace AND p.pronargs = 0 AND p.prokind =
 ALTER DEFAULT PRIVILEGES FOR ROLE music_owner REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 ALTER ROLE music_migrator IN DATABASE music SET search_path = public;
-ALTER ROLE music_api IN DATABASE music SET search_path = public;
-ALTER ROLE music_api IN DATABASE music SET statement_timeout = '5s';
-ALTER ROLE music_api IN DATABASE music SET lock_timeout = '2s';
-ALTER ROLE music_api IN DATABASE music SET idle_in_transaction_session_timeout = '15s';
+SELECT format('ALTER ROLE %I IN DATABASE music SET %I = %L', name, setting, value)
+FROM (VALUES ('music_api'), ('music_auth'), ('music_users'), ('music_artist')) AS roles(name)
+CROSS JOIN (VALUES ('search_path', 'public'),
+                   ('statement_timeout', '5s'),
+                   ('lock_timeout', '2s'),
+                   ('idle_in_transaction_session_timeout', '15s')) AS settings(setting, value)
+\gexec
 ALTER ROLE music_api IN DATABASE music SET session_preload_libraries = 'auto_explain';
 ALTER ROLE music_api IN DATABASE music SET auto_explain.log_min_duration = '500ms';
 ALTER ROLE music_api IN DATABASE music SET auto_explain.log_analyze = off;

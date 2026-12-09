@@ -28,14 +28,15 @@ const findUser = `
 const updateUser = `
 	UPDATE account SET display_name = $3
 	WHERE id = $1::uuid AND email = $2
-	RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version`
+	RETURNING id::text, email, display_name, avatar_file_id::text, created_at`
 
 const setAvatarQuery = `
 	UPDATE account SET avatar_file_id = $2::uuid
 	WHERE id = $1::uuid
-	RETURNING id::text, email, password_hash, display_name, avatar_file_id::text, created_at, credential_version`
+	RETURNING id::text, email, display_name, avatar_file_id::text, created_at`
 
 var userCols = []string{"id", "email", "password_hash", "display_name", "avatar_file_id", "created_at", "credential_version"}
+var profileCols = []string{"id", "email", "display_name", "avatar_file_id", "created_at"}
 
 type sqlDB struct {
 	db *sql.DB
@@ -172,7 +173,6 @@ func TestUserGetByEmail(t *testing.T) {
 		PasswordHash:      "stored-hash",
 		DisplayName:       "Андрей",
 		AvatarFileID:      &avatar,
-		AvatarURL:         "/api/v1/media/" + string(avatar),
 		CredentialVersion: 3,
 		CreatedAt:         time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
 	}
@@ -219,20 +219,17 @@ func TestUserUpdateProfile(t *testing.T) {
 	repo, mock := newUserMock(t)
 	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
 	want := models.User{
-		ID:                "11111111-1111-4111-8111-111111111111",
-		Email:             "andrey@example.com",
-		PasswordHash:      "stored-hash",
-		DisplayName:       "Андрей",
-		AvatarFileID:      &avatar,
-		AvatarURL:         "/api/v1/media/" + string(avatar),
-		CredentialVersion: 3,
-		CreatedAt:         time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
+		ID:           "11111111-1111-4111-8111-111111111111",
+		Email:        "andrey@example.com",
+		DisplayName:  "Андрей",
+		AvatarFileID: &avatar,
+		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
 	}
 	mock.ExpectBegin()
 	mock.ExpectQuery(updateUser).
 		WithArgs(string(want.ID), want.Email, want.DisplayName).
-		WillReturnRows(sqlmock.NewRows(userCols).AddRow(string(want.ID), want.Email,
-			want.PasswordHash, want.DisplayName, string(avatar), want.CreatedAt, want.CredentialVersion))
+		WillReturnRows(sqlmock.NewRows(profileCols).AddRow(string(want.ID), want.Email,
+			want.DisplayName, string(avatar), want.CreatedAt))
 
 	mock.ExpectCommit()
 	got, err := repo.UpdateProfile(context.Background(), want.ID, want.Email, want.DisplayName)
@@ -249,20 +246,17 @@ func TestUserSetAvatar(t *testing.T) {
 	repo, mock := newUserMock(t)
 	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
 	want := models.User{
-		ID:                "11111111-1111-4111-8111-111111111111",
-		Email:             "andrey@example.com",
-		PasswordHash:      "stored-hash",
-		DisplayName:       "Андрей",
-		AvatarFileID:      &avatar,
-		AvatarURL:         "/api/v1/media/" + string(avatar),
-		CredentialVersion: 3,
-		CreatedAt:         time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
+		ID:           "11111111-1111-4111-8111-111111111111",
+		Email:        "andrey@example.com",
+		DisplayName:  "Андрей",
+		AvatarFileID: &avatar,
+		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
 	}
 	mock.ExpectBegin()
 	mock.ExpectQuery(setAvatarQuery).
 		WithArgs(string(want.ID), string(avatar)).
-		WillReturnRows(sqlmock.NewRows(userCols).AddRow(string(want.ID), want.Email,
-			want.PasswordHash, want.DisplayName, string(avatar), want.CreatedAt, want.CredentialVersion))
+		WillReturnRows(sqlmock.NewRows(profileCols).AddRow(string(want.ID), want.Email,
+			want.DisplayName, string(avatar), want.CreatedAt))
 
 	mock.ExpectCommit()
 	got, err := repo.SetAvatar(context.Background(), want.ID, avatar)

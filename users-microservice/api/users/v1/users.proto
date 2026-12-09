@@ -32,4 +32,5 @@ message Profile {
   string display_name = 3;
   string avatar_url = 4;
   google.protobuf.Timestamp created_at = 5;
+  string avatar_file_id = 6;
 }

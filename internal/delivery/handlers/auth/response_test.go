@@ -13,9 +13,10 @@ func TestUserResponseEscapesDisplayName(t *testing.T) {
 }
 
 func TestUserResponseAvatar(t *testing.T) {
-	const url = "https://cdn.example.com/avatars/andrey.jpg"
+	id := models.MediaFileID("11111111-1111-4111-8111-111111111111")
+	const url = "/api/v1/media/11111111-1111-4111-8111-111111111111"
 
-	withAvatar := newUserResponse(models.User{AvatarURL: url})
+	withAvatar := newUserResponse(models.User{AvatarFileID: &id})
 	if withAvatar.AvatarURL == nil {
 		t.Fatal("аватар потерялся")
 	}

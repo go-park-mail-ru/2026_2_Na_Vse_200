@@ -16,10 +16,7 @@ import (
 	"2026_2_Na_Vse_200/internal/validation"
 )
 
-const (
-	MaxAvatarBytes = 2_097_152
-	avatarURLPath  = "/api/v1/media/"
-)
+const MaxAvatarBytes = 2_097_152
 
 type ProfileUpdateInput struct {
 	Email       string
@@ -32,17 +29,17 @@ type ProfileBlobStore interface {
 }
 
 type ProfileUsecase struct {
-	users    ports.UserRepository
-	profiles ports.ProfileRepository
-	blobs    ProfileBlobStore
+	readProfile func(context.Context, models.UserID) (models.User, error)
+	profiles    ports.ProfileRepository
+	blobs       ProfileBlobStore
 }
 
 func NewProfileUsecase(
-	users ports.UserRepository,
+	readProfile func(context.Context, models.UserID) (models.User, error),
 	profiles ports.ProfileRepository,
 	blobs ProfileBlobStore,
 ) *ProfileUsecase {
-	return &ProfileUsecase{users: users, profiles: profiles, blobs: blobs}
+	return &ProfileUsecase{readProfile: readProfile, profiles: profiles, blobs: blobs}
 }
 
 func (u *ProfileUsecase) Get(ctx context.Context, sessionUserID, requestedID models.UserID) (models.User, error) {
@@ -54,7 +51,7 @@ func (u *ProfileUsecase) Get(ctx context.Context, sessionUserID, requestedID mod
 		return models.User{}, err
 	}
 
-	user, err := u.users.GetByID(ctx, sessionUserID)
+	user, err := u.readProfile(ctx, sessionUserID)
 	if errors.Is(err, models.ErrUserNotFound) {
 		log.Info().Str("profile_user_id", string(sessionUserID)).Msg("profile.Get: пользователь не найден")
 		return models.User{}, models.ErrUnauthorized
@@ -64,7 +61,7 @@ func (u *ProfileUsecase) Get(ctx context.Context, sessionUserID, requestedID mod
 		return models.User{}, fmt.Errorf("find user: %w", err)
 	}
 	log.Info().Str("profile_user_id", string(user.ID)).Msg("profile.Get: успех")
-	return withAvatarURL(user), nil
+	return user, nil
 }
 
 func (u *ProfileUsecase) Update(ctx context.Context, sessionUserID, requestedID models.UserID, in ProfileUpdateInput) (models.User, error) {
@@ -104,7 +101,7 @@ func (u *ProfileUsecase) Update(ctx context.Context, sessionUserID, requestedID 
 		return models.User{}, fmt.Errorf("update profile: %w", err)
 	}
 	log.Info().Str("profile_user_id", string(user.ID)).Msg("profile.Update: успех")
-	return withAvatarURL(user), nil
+	return user, nil
 }
 
 func (u *ProfileUsecase) UploadAvatar(ctx context.Context, sessionUserID, requestedID models.UserID, mimeType string, size int64, body io.Reader) (models.User, error) {
@@ -152,7 +149,7 @@ func (u *ProfileUsecase) UploadAvatar(ctx context.Context, sessionUserID, reques
 		return models.User{}, fmt.Errorf("set avatar: %w", err)
 	}
 	log.Info().Str("profile_user_id", string(user.ID)).Msg("profile.UploadAvatar: успех")
-	return withAvatarURL(user), nil
+	return user, nil
 }
 
 func ensureOwner(sessionUserID, requestedID models.UserID) error {
@@ -160,13 +157,6 @@ func ensureOwner(sessionUserID, requestedID models.UserID) error {
 		return models.ErrForbidden
 	}
 	return nil
-}
-
-func withAvatarURL(user models.User) models.User {
-	if user.AvatarFileID != nil {
-		user.AvatarURL = avatarURLPath + string(*user.AvatarFileID)
-	}
-	return user
 }
 
 func avatarExtension(mimeType string) (string, error) {

@@ -12,13 +12,19 @@ type PlaylistID string
 type ChartID string
 type ListeningEventID string
 
+func (id *MediaFileID) String() string {
+	if id == nil {
+		return ""
+	}
+	return string(*id)
+}
+
 type User struct {
 	ID                UserID
 	Email             string // Email хранится в нижнем регистре.
 	PasswordHash      string // Хеш не включается в ответ API.
 	CredentialVersion int64  `json:"-"`
 	DisplayName       string
-	AvatarURL         string // Пустая строка означает отсутствие изображения.
 	AvatarFileID      *MediaFileID
 	CreatedAt         time.Time
 }
@@ -46,7 +52,6 @@ type Track struct {
 	CoverFileID *MediaFileID
 	Status      string
 	DurationMS  int
-	CoverURL    string
 	Artists     []ArtistRef
 }
 
@@ -55,7 +60,6 @@ type Artist struct {
 	Name        string
 	Biography   string
 	ImageFileID *MediaFileID
-	ImageURL    string
 }
 
 type Album struct {
@@ -63,7 +67,6 @@ type Album struct {
 	Title       string
 	ReleaseDate *time.Time
 	CoverFileID *MediaFileID
-	CoverURL    string
 	Artists     []ArtistRef
 	Tracks      []AlbumTrack
 }

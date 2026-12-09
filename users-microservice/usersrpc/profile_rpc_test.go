@@ -26,7 +26,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
-	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 func TestUsersProfileRPC(t *testing.T) {
@@ -75,13 +74,13 @@ func TestUsersProfileRPC(t *testing.T) {
 			return updated, nil
 		},
 	}
-	auth := authorizerFunc(func(_ context.Context, req *authv1.CheckProfileAccessRequest) (*emptypb.Empty, error) {
-		if req.GetSessionId() != "session" || req.GetTargetUserId() != string(user.ID) {
-			return nil, status.Error(codes.PermissionDenied, "unexpected profile access request")
+	auth := sessionClientFunc(func(_ context.Context, req *authv1.SessionRequest) (*authv1.Session, error) {
+		if req.GetSessionId() != "session" {
+			return nil, status.Error(codes.Unauthenticated, "unexpected session ID")
 		}
-		return &emptypb.Empty{}, nil
+		return &authv1.Session{UserId: string(user.ID)}, nil
 	})
-	server := NewServer(profile.NewProfileUsecase(users, profiles, blobs), auth)
+	server := NewServer(profile.NewProfileUsecase(users.GetByID, profiles, blobs), auth)
 	client := newTestUsersClient(t, server)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -117,6 +116,9 @@ func TestUsersProfileRPC(t *testing.T) {
 	}
 	if want := "/api/v1/media/" + avatarID; got.GetAvatarUrl() != want {
 		t.Errorf("avatar URL = %q, want %q", got.GetAvatarUrl(), want)
+	}
+	if got.GetAvatarFileId() != avatarID {
+		t.Errorf("avatar file ID = %q, want %q", got.GetAvatarFileId(), avatarID)
 	}
 
 	_, err = client.UploadAvatar(ctx, &usersv1.UploadAvatarRequest{Target: target, Image: []byte("not an image")})

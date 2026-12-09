@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string) error {
 	}
 	defer listener.Close()
 	repository := postgres.NewUserRepo(pool)
-	profiles := profile.NewProfileUsecase(repository, repository, blobs)
+	profiles := profile.NewProfileUsecase(repository.GetProfile, repository, blobs)
 	server := grpc.NewServer(grpc.UnaryInterceptor(metrics.Server(log)), grpc.MaxRecvMsgSize(profile.MaxAvatarBytes+4096))
 	defer server.Stop()
 	usersv1.RegisterUsersServiceServer(server, usersrpc.NewServer(profiles, authv1.NewAuthServiceClient(authConn)))
