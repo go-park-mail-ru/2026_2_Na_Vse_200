@@ -83,7 +83,11 @@ jobs:
           go build -trimpath -o "$release_dir/auth-linux" ./auth-microservice/cmd/auth
           go build -trimpath -o "$release_dir/artist-linux" ./artist-microservice/cmd/artist
           go build -trimpath -o "$release_dir/users-linux" ./users-microservice/cmd/users
-          printf '%s %s\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" > "$release_dir/release"
+          export LC_ALL=C
+          migrations=(db/migrations/*.up.sql)
+          latest_migration=${migrations[-1]##*/}
+          latest_migration=${latest_migration%%_*}
+          printf '%s %s %d\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$((10#$latest_migration))" > "$release_dir/release"
           tar -czf "$RUNNER_TEMP/2une-release.tar.gz" -C "$release_dir" \
             release server-linux auth-linux artist-linux users-linux
       - name: Deploy backend

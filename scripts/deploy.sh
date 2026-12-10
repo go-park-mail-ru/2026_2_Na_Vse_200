@@ -29,14 +29,14 @@ trap cleanup EXIT
 
 cat > "$stage/archive.tar.gz"
 tar -xOzf "$stage/archive.tar.gz" -- release > "$stage/release"
-read -r run commit < "$stage/release"
-if [[ ! $run =~ ^[1-9][0-9]{0,8}$ || ! $commit =~ ^[0-9a-f]{40}$ ]]; then
+read -r run commit schema_version < "$stage/release"
+if [[ ! $run =~ ^[1-9][0-9]{0,8}$ || ! $commit =~ ^[0-9a-f]{40}$ || ! $schema_version =~ ^[1-9][0-9]*$ ]]; then
     echo 'Invalid release manifest.' >&2
     exit 1
 fi
 
 if [[ -f $app_dir/.deploy-release ]]; then
-    read -r previous_run previous_commit < "$app_dir/.deploy-release"
+    read -r previous_run previous_commit _ < "$app_dir/.deploy-release"
     if (( run < previous_run )); then
         echo "Skipping $commit. Run $previous_run already started deploying $previous_commit."
         exit 0
@@ -53,8 +53,24 @@ done
 # The transient migration service runs without root privileges.
 chmod 0755 "$stage"
 mv -fT -- "$stage/release" "$app_dir/.deploy-release"
-systemd-run --quiet --wait --collect --property=DynamicUser=yes \
-    --property="EnvironmentFile=$migration_env" "$stage/server-linux" migrate up
+migrate=(systemd-run --quiet --wait --collect --pipe --property=DynamicUser=yes
+    --property="EnvironmentFile=$migration_env" "$stage/server-linux" migrate)
+compatible_schema=$(sed -n 's/^NAVSE200_SCHEMA_COMPATIBILITY=//p' "$migration_env")
+if [[ -n $compatible_schema && ! $compatible_schema =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]]; then
+    echo 'NAVSE200_SCHEMA_COMPATIBILITY must have the form release_version:database_version.' >&2
+    exit 1
+fi
+if [[ -n $compatible_schema && $schema_version == "${compatible_schema%:*}" ]]; then
+    expected="version=${compatible_schema#*:} dirty=false"
+    actual=$("${migrate[@]}" version)
+    if [[ $actual != "$expected" ]]; then
+        echo "Expected $expected, got $actual. Deployment stopped." >&2
+        exit 1
+    fi
+    echo "Verified PostgreSQL schema $actual for release schema $schema_version."
+else
+    "${migrate[@]}" up
+fi
 
 for binary in "${binaries[@]}"; do
     mv -fT -- "$stage/$binary.previous" "$app_dir/$binary.previous"
