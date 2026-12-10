@@ -37,7 +37,7 @@ jobs:
         ports:
           - 5432/tcp
         options: >-
-          --health-cmd 'pg_isready -U postgres -d music_test'
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d music_test"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
