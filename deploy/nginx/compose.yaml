@@ -1,0 +1,10 @@
+name: navse200-nginx
+
+services:
+  nginx:
+    image: nginx:1.30.9-alpine
+    network_mode: host
+    volumes:
+      - ./2une.conf:/etc/nginx/conf.d/default.conf:ro
+      - /var/www/navse200:/var/www/navse200:ro
+    restart: unless-stopped

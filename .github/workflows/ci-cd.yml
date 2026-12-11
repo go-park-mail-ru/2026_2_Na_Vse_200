@@ -1,0 +1,118 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.14.0
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_tests
+          POSTGRES_DB: music_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d music_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+      - run: go build ./...
+      - name: Run tests and report coverage
+        env:
+          TEST_POSTGRES_DSN: postgres://postgres:ci_tests@127.0.0.1:${{ job.services.postgres.ports[5432] }}/music_test?sslmode=disable
+        run: |
+          go test -count=1 -coverpkg=./... -coverprofile=coverage.out ./...
+          awk 'NR == 1 || $1 !~ /\/mocks\/|(_easyjson\.go|\/mock_[^\/]+\.go):/' coverage.out > coverage.filtered.out
+          go tool cover -func=coverage.filtered.out | tail -n 1 >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    env:
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+      - name: Build Linux release
+        env:
+          GOOS: linux
+          GOARCH: amd64
+          CGO_ENABLED: '0'
+        run: |
+          release_dir=$(mktemp -d)
+          go build -trimpath -o "$release_dir/server-linux" ./cmd/app
+          go build -trimpath -o "$release_dir/auth-linux" ./auth-microservice/cmd/auth
+          go build -trimpath -o "$release_dir/artist-linux" ./artist-microservice/cmd/artist
+          go build -trimpath -o "$release_dir/users-linux" ./users-microservice/cmd/users
+          export LC_ALL=C
+          migrations=(db/migrations/*.up.sql)
+          latest_migration=${migrations[-1]##*/}
+          latest_migration=${latest_migration%%_*}
+          printf '%s %s %d\n' "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$((10#$latest_migration))" > "$release_dir/release"
+          tar -czf "$RUNNER_TEMP/2une-release.tar.gz" -C "$release_dir" \
+            release server-linux auth-linux artist-linux users-linux
+      - name: Deploy backend
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_HOST:?Set DEPLOY_HOST}" "${DEPLOY_USER:?Set DEPLOY_USER}" \
+            "${DEPLOY_SSH_KEY:?Set DEPLOY_SSH_KEY}" "${DEPLOY_KNOWN_HOSTS:?Set DEPLOY_KNOWN_HOSTS}" \
+            "${PRODUCTION_URL:?Set PRODUCTION_URL}"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/key" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -T -i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -l "$DEPLOY_USER" -- "$DEPLOY_HOST" < "$RUNNER_TEMP/2une-release.tar.gz"
+      - name: Check public API
+        run: |
+          response=$(curl -fsS --retry 4 --max-time 10 -o /dev/null \
+            -w '%{http_code} %{content_type}' "${PRODUCTION_URL%/}/api/v1/home")
+          if [[ "$response" != '200 application/json' && "$response" != '200 application/json;'* ]]; then
+            echo "Expected HTTP 200 and JSON from /api/v1/home, got: $response" >&2
+            exit 1
+          fi

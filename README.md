@@ -57,7 +57,7 @@ go build -o app ./cmd/app
 
 - [Фронтенд](https://github.com/frontend-park-mail-ru/2026_2_Na_Vse_200)
 - [Figma](https://www.figma.com/design/a6FEt86x6uF36jjA64WcW8/MUSIC?node-id=0-1&t=Yrg1OBQLQ2NnfmIr-0)
-- [Сайт](http://161.104.107.92/)
+- [Сайт](https://2une.duckdns.org/)
 
 ### Правила оформления Pull Requests
 
