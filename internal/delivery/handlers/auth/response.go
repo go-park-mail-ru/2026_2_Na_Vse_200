@@ -6,6 +6,7 @@ import (
 	"2026_2_Na_Vse_200/internal/security"
 )
 
+//easyjson:json
 type userResponse struct {
 	ID          string  `json:"id"`
 	Email       string  `json:"email"`

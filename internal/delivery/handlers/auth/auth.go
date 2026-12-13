@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -15,7 +14,7 @@ const _maxBodySize = 1 << 20
 func (a *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, _maxBodySize)
 	var req signupRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeRequest(r.Body, &req, (*signupRequestJSON)(&req)); err != nil {
 		a.logError(r, "auth.Signup: разбор JSON", err)
 		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
@@ -38,7 +37,7 @@ func (a *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 func (a *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, _maxBodySize)
 	var req loginRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeRequest(r.Body, &req, (*loginRequestJSON)(&req)); err != nil {
 		a.logError(r, "auth.Login: разбор JSON", err)
 		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return

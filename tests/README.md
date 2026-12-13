@@ -23,17 +23,27 @@ go test ./internal/delivery/handlers -run TestSignupWithMocks -v
 
 ```powershell
 go test ./... '-coverpkg=./...' '-coverprofile=cover.out'
-Get-Content cover.out | Where-Object { $_ -notmatch '/mocks/|/mock_[^/]*\.go:' } | Set-Content -Encoding ascii cover.nomocks.out
-go tool cover '-func=cover.nomocks.out'
+Get-Content cover.out | Where-Object { $_ -notmatch '/mocks/|/mock_[^/]*\.go:|_easyjson\.go:|\.pb\.go:' } | Set-Content -Encoding ascii cover.filtered.out
+go tool cover '-func=cover.filtered.out'
 ```
 
 Общий процент — в строке `total`. Для просмотра по строкам в браузере:
 
 ```powershell
-go tool cover '-html=cover.nomocks.out'
+go tool cover '-html=cover.filtered.out'
 ```
 
-Из расчёта исключаются только сгенерированные моки. `-coverpkg=./...` учитывает вызовы между пакетами.
+Из расчёта исключаются сгенерированные моки, файлы `*_easyjson.go` и `*.pb.go`. `-coverpkg=./...` учитывает вызовы между пакетами.
+
+## Генерация easyjson
+
+После изменения JSON-структур авторизации или главной запустите:
+
+```bash
+go generate ./internal/delivery/...
+```
+
+Для новой структуры в этих пакетах добавьте `//easyjson:json` перед объявлением типа. Команда обновит файлы `*_easyjson.go`, которые нужно коммитить вместе с исходными структурами.
 
 ## Моки
 
