@@ -52,7 +52,7 @@ jobs:
           TEST_POSTGRES_DSN: postgres://postgres:ci_tests@127.0.0.1:${{ job.services.postgres.ports[5432] }}/music_test?sslmode=disable
         run: |
           go test -count=1 -coverpkg=./... -coverprofile=coverage.out ./...
-          awk 'NR == 1 || $1 !~ /\/mocks\/|(_easyjson\.go|\/mock_[^\/]+\.go):/' coverage.out > coverage.filtered.out
+          awk 'NR == 1 || $1 !~ /\/mocks\/|(_easyjson\.go|\.pb\.go|\/mock_[^\/]+\.go):/' coverage.out > coverage.filtered.out
           go tool cover -func=coverage.filtered.out | tail -n 1 >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
