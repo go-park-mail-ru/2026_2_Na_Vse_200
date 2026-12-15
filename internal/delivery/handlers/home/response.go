@@ -1,5 +1,8 @@
 package home
 
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -output_filename home_easyjson.go .
+
+//easyjson:json
 type homeResponse struct {
 	Tracks  []TrackResponse  `json:"tracks"`
 	Artists []ArtistResponse `json:"artists"`

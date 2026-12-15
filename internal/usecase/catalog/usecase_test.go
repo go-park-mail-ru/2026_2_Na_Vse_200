@@ -71,7 +71,8 @@ func TestHome(t *testing.T) {
 		{"", []string{"tracks", "artists", "albums"}},
 	} {
 		t.Run("fail_"+tc.fail, func(t *testing.T) {
-			ctx := context.WithValue(context.Background(), struct{}{}, "request")
+			type requestKey struct{}
+			ctx := context.WithValue(context.Background(), requestKey{}, "request")
 			failure := errors.New("storage down")
 			repo := &catalogStub{fail: tc.fail, err: failure, ctx: ctx, t: t}
 			result, err := New(repo).Home(ctx)

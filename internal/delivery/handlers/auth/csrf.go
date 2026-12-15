@@ -8,6 +8,7 @@ import (
 	"2026_2_Na_Vse_200/internal/security"
 )
 
+//easyjson:json
 type csrfResponse struct {
 	CSRFToken string `json:"csrf_token"`
 }

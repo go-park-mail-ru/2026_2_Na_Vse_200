@@ -54,7 +54,8 @@ func (h hasherStub) Hash(v string) (string, error)       { return h.hash(v) }
 func (h hasherStub) Verify(v, hash string) (bool, error) { return h.verify(v, hash) }
 
 func TestSignupNormalizesAndCreatesSession(t *testing.T) {
-	ctx := context.WithValue(context.Background(), struct{}{}, "request")
+	type requestKey struct{}
+	ctx := context.WithValue(context.Background(), requestKey{}, "request")
 	users := usersStub{create: func(gotCtx context.Context, v models.User) (models.User, error) {
 		if gotCtx != ctx || v.Email != "user@example.com" || v.DisplayName != "User" || v.PasswordHash != "hash" {
 			t.Fatalf("unexpected create: %+v", v)
