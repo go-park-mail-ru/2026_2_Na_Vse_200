@@ -3,8 +3,7 @@ package app
 import (
 	"context"
 
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/usecase/profile"
+	"2026_2_Na_Vse_200/pkg/models"
 	usersv1 "2026_2_Na_Vse_200/users-microservice/api/users/v1"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
@@ -29,7 +28,7 @@ func (c *usersClient) Get(ctx context.Context, sessionID models.SessionID, id mo
 	return decodeProfile(result, err)
 }
 
-func (c *usersClient) Update(ctx context.Context, sessionID models.SessionID, id models.UserID, in profile.ProfileUpdateInput) (models.User, error) {
+func (c *usersClient) Update(ctx context.Context, sessionID models.SessionID, id models.UserID, in models.ProfileUpdateInput) (models.User, error) {
 	result, err := c.rpc.UpdateProfile(ctx, &usersv1.UpdateProfileRequest{
 		Target: profileTarget(sessionID, id), Email: in.Email, DisplayName: in.DisplayName,
 	})

@@ -10,7 +10,7 @@
 package mocks
 
 import (
-	models "2026_2_Na_Vse_200/internal/models"
+	models "2026_2_Na_Vse_200/pkg/models"
 	context "context"
 	reflect "reflect"
 

@@ -13,7 +13,7 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/music"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/profile"
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 )
 
@@ -22,7 +22,7 @@ const sessionCookieName = "session_id"
 type Deps struct {
 	Music              *music.Handler
 	Playlists          *playlist.Handler
-	Favorites          favorites.Repository
+	Favorites          favorites.Usecase
 	Auth               auth.Usecase
 	Catalog            home.CatalogUsecase
 	Profile            profile.ProfileService

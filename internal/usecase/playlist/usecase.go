@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/models"
-	"github.com/rs/zerolog"
+	"2026_2_Na_Vse_200/pkg/events"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 var (
@@ -45,6 +45,10 @@ type WriteResult struct {
 }
 
 type Repository interface {
+	SetShare(context.Context, models.UserID, string, string) (string, error)
+	Shared(context.Context, string) (models.PlaylistPage, error)
+	SharedCover(context.Context, string) (models.MediaFile, error)
+
 	List(context.Context, models.UserID) ([]models.PlaylistPage, error)
 	Get(context.Context, models.UserID, string) (models.PlaylistPage, error)
 	Write(context.Context, models.UserID, WriteInput) (WriteResult, error)
@@ -60,8 +64,9 @@ type CoverStorage interface {
 }
 
 type Usecase struct {
-	repo  Repository
-	blobs CoverStorage
+	events events.EventSink
+	repo   Repository
+	blobs  CoverStorage
 }
 
 func New(repo Repository, blobs CoverStorage) *Usecase {
@@ -165,7 +170,12 @@ func (u *Usecase) Delete(ctx context.Context, owner models.UserID, id string) er
 
 func (u *Usecase) removeCover(ctx context.Context, key string) {
 	if err := u.blobs.Remove(key); err != nil {
-		zerolog.Ctx(ctx).Error().Str("operation", "playlist.cover.remove").
-			Str("storage_key", key).Err(err).Msg("remove playlist cover")
+		u.events.Record(ctx, "remove playlist cover", err, map[string]any{"operation": "playlist.cover.remove", "storage_key": key})
 	}
+}
+
+// WithEvents binds diagnostics at the composition root.
+func (u *Usecase) WithEvents(sink events.EventSink) *Usecase {
+	u.events = sink
+	return u
 }

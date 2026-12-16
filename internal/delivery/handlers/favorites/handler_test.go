@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 type repoStub struct {

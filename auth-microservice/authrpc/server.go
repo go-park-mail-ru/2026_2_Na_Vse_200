@@ -13,12 +13,19 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type Server struct {
-	authv1.UnimplementedAuthServiceServer
-	sessions *sessions.SessionManager
+type SessionService interface {
+	CreateSession(context.Context, sessions.UserID, int64) (sessions.Session, error)
+	GetSession(context.Context, sessions.SessionID) (sessions.Session, error)
+	DeleteSession(context.Context, sessions.SessionID) error
+	CheckProfileAccess(context.Context, sessions.SessionID, sessions.UserID) error
 }
 
-func NewServer(sessions *sessions.SessionManager) *Server {
+type Server struct {
+	authv1.UnimplementedAuthServiceServer
+	sessions SessionService
+}
+
+func NewServer(sessions SessionService) *Server {
 	return &Server{sessions: sessions}
 }
 
@@ -32,6 +39,7 @@ func (s *Server) CreateSession(ctx context.Context, req *authv1.CreateSessionReq
 		return nil, status.Error(codes.InvalidArgument, "invalid credential version")
 	}
 	session, err := s.sessions.CreateSession(ctx, sessions.UserID(userID.String()), version)
+	logResult(ctx, "sessions.create", err)
 	if err != nil {
 		return nil, sessionStatus(err)
 	}
@@ -40,6 +48,7 @@ func (s *Server) CreateSession(ctx context.Context, req *authv1.CreateSessionReq
 
 func (s *Server) GetSession(ctx context.Context, req *authv1.SessionRequest) (*authv1.Session, error) {
 	session, err := s.sessions.GetSession(ctx, sessions.SessionID(req.GetSessionId()))
+	logResult(ctx, "sessions.get", err)
 	if err != nil {
 		return nil, sessionStatus(err)
 	}
@@ -47,7 +56,9 @@ func (s *Server) GetSession(ctx context.Context, req *authv1.SessionRequest) (*a
 }
 
 func (s *Server) DeleteSession(ctx context.Context, req *authv1.SessionRequest) (*emptypb.Empty, error) {
-	if err := s.sessions.DeleteSession(ctx, sessions.SessionID(req.GetSessionId())); err != nil {
+	err := s.sessions.DeleteSession(ctx, sessions.SessionID(req.GetSessionId()))
+	logResult(ctx, "sessions.delete", err)
+	if err != nil {
 		return nil, sessionStatus(err)
 	}
 	return &emptypb.Empty{}, nil
@@ -58,7 +69,9 @@ func (s *Server) CheckProfileAccess(ctx context.Context, req *authv1.CheckProfil
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid target user ID")
 	}
-	if err := s.sessions.CheckProfileAccess(ctx, sessions.SessionID(req.GetSessionId()), sessions.UserID(id.String())); err != nil {
+	err = s.sessions.CheckProfileAccess(ctx, sessions.SessionID(req.GetSessionId()), sessions.UserID(id.String()))
+	logResult(ctx, "sessions.check_profile_access", err)
+	if err != nil {
 		return nil, sessionStatus(err)
 	}
 	return &emptypb.Empty{}, nil

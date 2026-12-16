@@ -3,8 +3,8 @@ package home
 import (
 	"time"
 
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 
@@ -55,10 +55,10 @@ func NewAlbumResponse(album models.Album) AlbumResponse {
 	}
 }
 
-func newArtistRefResponses(artists []models.ArtistRef) []artistRefResponse {
-	out := make([]artistRefResponse, 0, len(artists))
+func newArtistRefResponses(artists []models.ArtistRef) []ArtistRefResponse {
+	out := make([]ArtistRefResponse, 0, len(artists))
 	for _, artist := range artists {
-		out = append(out, artistRefResponse{
+		out = append(out, ArtistRefResponse{
 			ID:   string(artist.ID),
 			Name: artist.Name,
 		})

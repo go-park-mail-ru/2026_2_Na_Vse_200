@@ -1,6 +1,7 @@
 package app
 
 import (
+	applog "2026_2_Na_Vse_200/pkg/logger"
 	"net/http"
 
 	"2026_2_Na_Vse_200/internal/auth"
@@ -11,11 +12,11 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
-	"2026_2_Na_Vse_200/internal/storage"
 	accountusecase "2026_2_Na_Vse_200/internal/usecase/account"
 	authusecase "2026_2_Na_Vse_200/internal/usecase/auth"
 	catalogusecase "2026_2_Na_Vse_200/internal/usecase/catalog"
 	playlistusecase "2026_2_Na_Vse_200/internal/usecase/playlist"
+	"2026_2_Na_Vse_200/pkg/storage"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
@@ -39,18 +40,19 @@ func newHandler(
 	mediaRepo := postgres.NewMediaRepo(pool)
 	catalog := postgres.NewCatalogRepo(pool)
 	tracks := postgres.NewTrackRepo(pool)
-	playlists := playlistusecase.New(postgres.NewPlaylistRepo(pool), blobs)
+	library := catalogusecase.NewLibrary(catalog, tracks, mediaRepo)
+	playlists := playlistusecase.New(postgres.NewPlaylistRepo(pool), blobs).WithEvents(applog.RecordEvent)
 	api := handlers.New(&cfg, &handlers.Deps{
-		Favorites:          tracks,
-		Music:              music.New(catalogusecase.NewSearch(catalog), catalog),
+		Favorites:          library,
+		Music:              music.New(catalogusecase.NewSearch(catalog), library),
 		Playlists:          playlist.New(playlists, blobs),
-		Account:            accountusecase.NewAccountUsecase(users, users, auth.NewBcryptHasher()),
-		Auth:               authusecase.NewAuthUsecase(users, sessions, auth.NewBcryptHasher()),
+		Account:            accountusecase.NewAccountUsecase(users, users, auth.NewBcryptHasher()).WithEvents(applog.RecordEvent),
+		Auth:               authusecase.NewAuthUsecase(users, sessions, auth.NewBcryptHasher()).WithEvents(applog.RecordEvent),
 		CheckProfileAccess: sessions.CheckProfileAccess,
-		Catalog:            catalogusecase.New(catalog),
+		Catalog:            catalogusecase.New(catalog).WithEvents(applog.RecordEvent),
 		Profile:            profiles,
 		Artist:             artists,
-		Media:              media.NewMediaHandler(mediaRepo, blobs, tracks),
+		Media:              media.NewMediaHandler(library, blobs, library),
 	})
 	return metrics.Wrap(
 		api.Routes(),

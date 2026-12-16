@@ -1,19 +1,21 @@
 package postgres_test
 
 import (
+	artistrepo "2026_2_Na_Vse_200/artist-microservice/repository"
+	usersrepo "2026_2_Na_Vse_200/users-microservice/repository"
 	"context"
 	"errors"
 	"testing"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 func TestProfileAvatar(t *testing.T) {
 	pool, _ := sessionTestDatabase(t)
 	ctx := context.Background()
 	user := sessionTestUser(t, pool)
-	users := postgres.NewUserRepo(pool)
+	users := usersrepo.NewUserRepo(pool)
 	media := postgres.NewMediaRepo(pool)
 	avatar, err := media.Create(ctx, models.MediaFile{StorageKey: "avatars/test.png", MIMEType: "image/png", ByteSize: 100})
 	if err != nil {
@@ -89,7 +91,7 @@ func TestArtistAndPlayerRepositories(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO album_artist (album_id,artist_id) VALUES ($1,$2),($1,$3)", string(albumID), string(artistID), string(otherID)); err != nil {
 		t.Fatal(err)
 	}
-	artists := postgres.NewArtistRepo(pool)
+	artists := artistrepo.NewArtistRepo(pool)
 	artist, err := artists.GetByID(ctx, artistID)
 	if err != nil || artist.Biography != "Biography" || artist.ImageFileID != nil {
 		t.Fatalf("artist: %+v %v", artist, err)

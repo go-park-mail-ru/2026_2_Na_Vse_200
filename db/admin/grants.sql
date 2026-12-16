@@ -6,7 +6,7 @@ SET LOCAL ROLE music_owner;
 
 REVOKE ALL ON TABLE public.account, public.auth_session, public.media_file, public.artist,
     public.album, public.track, public.track_artist, public.album_artist, public.album_track,
-    public.playlist, public.playlist_item, public.playlist_import, public.favorite_track, public.chart, public.chart_item,
+    public.playlist, public.playlist_item, public.playlist_import, public.playlist_share, public.favorite_track, public.chart, public.chart_item,
     public.listening_event, public.schema_migrations
     FROM PUBLIC, music_api, music_auth, music_users, music_artist, music_monitor;
 
@@ -21,6 +21,7 @@ GRANT SELECT ON TABLE public.account, public.media_file, public.artist,
     public.favorite_track, public.playlist, public.playlist_item, public.playlist_import TO music_api;
 GRANT INSERT, DELETE ON TABLE public.account, public.favorite_track TO music_api;
 GRANT INSERT, DELETE ON TABLE public.media_file, public.playlist, public.playlist_item TO music_api;
+GRANT SELECT, INSERT, DELETE ON TABLE public.playlist_share TO music_api;
 GRANT INSERT ON TABLE public.playlist_import TO music_api;
 GRANT UPDATE (email, password_hash, credential_version) ON TABLE public.account TO music_api;
 GRANT UPDATE (title, description, cover_file_id, revision) ON TABLE public.playlist TO music_api;

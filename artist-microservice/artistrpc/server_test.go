@@ -7,8 +7,8 @@ import (
 	"time"
 
 	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/usecase/artist"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/artist-microservice/artist"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

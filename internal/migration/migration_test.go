@@ -76,13 +76,13 @@ func TestEmbeddedMigrationsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, dirty, err := runner.Version()
-	if err != nil || version != 8 || dirty {
+	if err != nil || version != 9 || dirty {
 		t.Fatalf("version=%d dirty=%t error=%v", version, dirty, err)
 	}
 	if err := applyMigrations(ctx, runner, command{action: "up"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyMigrations(ctx, runner, command{action: "down", steps: 2}); err != nil {
+	if err := applyMigrations(ctx, runner, command{action: "down", steps: 3}); err != nil {
 		t.Fatal(err)
 	}
 	version, dirty, err = runner.Version()

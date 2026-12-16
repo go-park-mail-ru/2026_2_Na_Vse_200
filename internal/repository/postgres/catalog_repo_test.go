@@ -8,7 +8,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 var trackCols = []string{"id", "title", "duration_ms", "cover_file_id", "artist_id", "artist_name"}

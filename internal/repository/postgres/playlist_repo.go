@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/internal/usecase/playlist"
 	"2026_2_Na_Vse_200/pkg/postgres"
 	"github.com/jackc/pgx/v5"

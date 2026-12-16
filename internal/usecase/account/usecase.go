@@ -5,11 +5,11 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/rs/zerolog"
+	"2026_2_Na_Vse_200/pkg/events"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
-	"2026_2_Na_Vse_200/internal/validation"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/validation"
 )
 
 type Repository interface {
@@ -19,6 +19,7 @@ type Repository interface {
 }
 
 type Usecase struct {
+	events   events.EventSink
 	users    ports.UserRepository
 	accounts Repository
 	hasher   ports.PasswordHasher
@@ -53,8 +54,8 @@ func (u *Usecase) verify(ctx context.Context, owner, id models.UserID, password 
 }
 
 func (u *Usecase) ChangeEmail(ctx context.Context, owner, id models.UserID, password, email string) (models.User, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "account.change_email").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "account.change_email"})
 	user, err := u.verify(ctx, owner, id, password)
 	if err != nil {
 		return models.User{}, err
@@ -67,8 +68,8 @@ func (u *Usecase) ChangeEmail(ctx context.Context, owner, id models.UserID, pass
 }
 
 func (u *Usecase) ChangePassword(ctx context.Context, owner, id models.UserID, password, next string) error {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "account.change_password").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "account.change_password"})
 	user, err := u.verify(ctx, owner, id, password)
 	if err != nil {
 		return err
@@ -85,11 +86,17 @@ func (u *Usecase) ChangePassword(ctx context.Context, owner, id models.UserID, p
 }
 
 func (u *Usecase) Delete(ctx context.Context, owner, id models.UserID, password string) error {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "account.delete").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "account.delete"})
 	user, err := u.verify(ctx, owner, id, password)
 	if err != nil {
 		return err
 	}
 	return u.accounts.DeleteAccount(ctx, id, user.PasswordHash)
+}
+
+// WithEvents binds diagnostics at the composition root.
+func (u *Usecase) WithEvents(sink events.EventSink) *Usecase {
+	u.events = sink
+	return u
 }

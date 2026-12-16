@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/validation"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/validation"
 )
 
 var (

@@ -9,7 +9,7 @@ import (
 
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/internal/usecase/catalog"
 	"github.com/rs/zerolog"
 )
@@ -22,17 +22,14 @@ type AlbumReader interface {
 	Album(context.Context, models.AlbumID) (models.AlbumPage, error)
 }
 
-
 type Handler struct {
 	search SearchUsecase
 	albums AlbumReader
 }
 
-
 func New(search SearchUsecase, albums AlbumReader) *Handler {
 	return &Handler{search: search, albums: albums}
 }
-
 
 func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 	values := r.URL.Query()
@@ -54,12 +51,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 		return
 	}
-	response.WriteJSON(r.Context(), w, http.StatusOK, struct {
-		Tracks  []home.TrackResponse  `json:"tracks"`
-		Artists []home.ArtistResponse `json:"artists"`
-		Albums  []home.AlbumResponse  `json:"albums"`
-		HasMore map[string]bool       `json:"has_more"`
-	}{
+	response.WriteJSON(r.Context(), w, http.StatusOK, searchResponse{
 		Tracks:  home.NewTrackResponses(page.Tracks),
 		Artists: home.NewArtistResponses(page.Artists),
 		Albums:  home.NewAlbumResponses(page.Albums),
@@ -82,7 +74,6 @@ func paginationValue(raw string, fallback int) int {
 	return value
 }
 
-
 func (h *Handler) Album(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -97,10 +88,23 @@ func (h *Handler) Album(w http.ResponseWriter, r *http.Request) {
 		zerolog.Ctx(r.Context()).Error().Err(err).Str("operation", "catalog.album").Msg("read album page")
 		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 	default:
-		response.WriteJSON(r.Context(), w, http.StatusOK, struct {
-			home.AlbumResponse
-
-			Tracks []home.TrackResponse `json:"tracks"`
-		}{AlbumResponse: home.NewAlbumResponse(page.Album), Tracks: home.NewTrackResponses(page.Tracks)})
+		response.WriteJSON(r.Context(), w, http.StatusOK, albumPageResponse{AlbumResponse: home.NewAlbumResponse(page.Album), Tracks: home.NewTrackResponses(page.Tracks)})
 	}
+}
+
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -output_filename music_easyjson.go .
+
+//easyjson:json
+type searchResponse struct {
+	Tracks  []home.TrackResponse  `json:"tracks"`
+	Artists []home.ArtistResponse `json:"artists"`
+	Albums  []home.AlbumResponse  `json:"albums"`
+	HasMore map[string]bool       `json:"has_more"`
+}
+
+//easyjson:json
+type albumPageResponse struct {
+	home.AlbumResponse
+
+	Tracks []home.TrackResponse `json:"tracks"`
 }
