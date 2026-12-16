@@ -91,6 +91,21 @@ func (r *CatalogRepo) Search(ctx context.Context, query models.SearchQuery) (mod
 	return result, nil
 }
 
+// Track returns a published track and its artists.
+func (r *CatalogRepo) Track(ctx context.Context, id models.TrackID) (models.Track, error) {
+	ctx = postgres.WithDBOperation(ctx, "catalog.track")
+	tracks, err := readTracks(ctx, r.pool, `
+		WITH selected_tracks AS (SELECT * FROM track WHERE id = $1::uuid AND status = 'published')
+	`+_trackProjection+` ORDER BY a.name, a.id`, string(id))
+	if err != nil {
+		return models.Track{}, err
+	}
+	if len(tracks) == 0 {
+		return models.Track{}, models.ErrTrackNotFound
+	}
+	return tracks[0], nil
+}
+
 // Album returns a catalog album and its published tracks in album order.
 func (r *CatalogRepo) Album(ctx context.Context, id models.AlbumID) (models.AlbumPage, error) {
 	ctx = postgres.WithDBOperation(ctx, "catalog.album")

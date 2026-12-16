@@ -14,13 +14,14 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// Repository reads paginated search results and album details.
+// Repository reads paginated search results and catalog details.
 type Repository interface {
 	Search(context.Context, models.SearchQuery) (models.SearchResult, error)
 	Album(context.Context, models.AlbumID) (models.AlbumPage, error)
+	Track(context.Context, models.TrackID) (models.Track, error)
 }
 
-// Handler serves catalog search and album pages.
+// Handler serves catalog search, albums and tracks.
 type Handler struct{ repo Repository }
 
 // New creates a catalog handler.
@@ -81,6 +82,25 @@ func paginationValue(raw string, fallback int) (int, error) {
 		return fallback, nil
 	}
 	return strconv.Atoi(raw)
+}
+
+// Track responds with the metadata of a published track.
+func (h *Handler) Track(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		response.WriteError(r.Context(), w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
+		return
+	}
+	track, err := h.repo.Track(r.Context(), models.TrackID(id.String()))
+	switch {
+	case errors.Is(err, models.ErrTrackNotFound):
+		response.WriteError(r.Context(), w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
+	case err != nil:
+		zerolog.Ctx(r.Context()).Error().Err(err).Str("operation", "catalog.track").Msg("read track page")
+		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
+	default:
+		response.WriteJSON(r.Context(), w, http.StatusOK, home.NewTrackResponse(track))
+	}
 }
 
 // Album responds with album metadata and its ordered published tracks.

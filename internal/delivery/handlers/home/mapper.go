@@ -10,15 +10,20 @@ import (
 func NewTrackResponses(tracks []models.Track) []TrackResponse {
 	out := make([]TrackResponse, 0, len(tracks))
 	for _, track := range tracks {
-		out = append(out, TrackResponse{
-			ID:         string(track.ID),
-			Title:      track.Title,
-			DurationMS: track.DurationMS,
-			CoverURL:   optionalString(track.CoverURL),
-			Artists:    newArtistRefResponses(track.Artists),
-		})
+		out = append(out, NewTrackResponse(track))
 	}
 	return out
+}
+
+// NewTrackResponse converts a track to its public metadata.
+func NewTrackResponse(track models.Track) TrackResponse {
+	return TrackResponse{
+		ID:         string(track.ID),
+		Title:      track.Title,
+		DurationMS: track.DurationMS,
+		CoverURL:   optionalString(track.CoverURL),
+		Artists:    newArtistRefResponses(track.Artists),
+	}
 }
 
 // NewArtistResponses converts catalog artists to their public representation.

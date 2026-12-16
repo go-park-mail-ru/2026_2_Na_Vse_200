@@ -5,7 +5,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-// Dial connects to Users on the application's internal network.
 func Dial(target string, options ...grpc.DialOption) (*grpc.ClientConn, error) {
 	defaults := []grpc.DialOption{
 		grpc.WithTransportCredentials(insecure.NewCredentials()),

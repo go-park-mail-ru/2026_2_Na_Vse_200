@@ -43,7 +43,6 @@ func (s *Server) authorize(ctx context.Context, target *usersv1.ProfileRequest) 
 		return "", status.Error(codes.InvalidArgument, "invalid user ID")
 	}
 
-	// Auth checks both the session and ownership of this exact profile.
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	_, err = s.auth.CheckProfileAccess(ctx, &authv1.CheckProfileAccessRequest{

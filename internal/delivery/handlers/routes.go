@@ -95,6 +95,7 @@ func (a *API) Routes() *http.ServeMux {
 	if a.music != nil {
 		mux.HandleFunc("GET /api/v1/search", a.music.Search)
 		mux.HandleFunc("GET /api/v1/albums/{id}", a.music.Album)
+		mux.HandleFunc("GET /api/v1/tracks/{id}", a.music.Track)
 	}
 	if a.auth != nil && a.playlists != nil {
 		a.playlists.Register(mux, middleware.WithAuth(sessionCookieName, a.auth.SessionByID))
