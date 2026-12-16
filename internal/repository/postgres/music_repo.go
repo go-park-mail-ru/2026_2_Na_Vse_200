@@ -21,7 +21,6 @@ const _albumProjection = `
 	LEFT JOIN album_artist AS aa ON aa.album_id = al.id
 	LEFT JOIN artist AS a ON a.id = aa.artist_id`
 
-// Explicit Cyrillic folding also works when the database uses the C locale.
 const (
 	_searchMatchPrefix = `NOT EXISTS (
 		SELECT 1 FROM unnest($1::text[]) AS query(word)
@@ -40,7 +39,6 @@ const (
 		))` + _searchMatchSuffix
 )
 
-// Search returns a page of matches for each requested catalog entity kind.
 func (r *CatalogRepo) Search(ctx context.Context, query models.SearchQuery) (models.SearchResult, error) {
 	ctx = postgres.WithDBOperation(ctx, "catalog.search")
 	terms := strings.Fields(strings.ReplaceAll(strings.ToLower(query.Text), "ё", "е"))
