@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"bufio"
 	"context"
+	"net"
 	"net/http"
 
 	"2026_2_Na_Vse_200/internal/delivery/response"
@@ -20,6 +22,10 @@ type errorInterceptor struct {
 	http.ResponseWriter
 	ctx      context.Context
 	replaced bool
+}
+
+func (w *errorInterceptor) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return http.NewResponseController(w.ResponseWriter).Hijack()
 }
 
 func (w *errorInterceptor) Unwrap() http.ResponseWriter { return w.ResponseWriter }
