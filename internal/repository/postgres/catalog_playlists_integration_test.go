@@ -127,9 +127,12 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 	playlistapi.New(playlists, blobs).Register(mux, middleware.WithAuth("sid", func(_ context.Context, id models.SessionID) (models.Session, error) {
 		return models.Session{UserID: models.UserID(id)}, nil
 	}))
-	request := func(method, path string, user models.UserID, status int) *httptest.ResponseRecorder {
+	send := func(t *testing.T, method, path, body string, user models.UserID, status int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, path, nil)
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
 		if user != "" {
 			r.AddCookie(&http.Cookie{Name: "sid", Value: string(user)})
 		}
@@ -147,6 +150,44 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 		}
 		return w
 	}
+	request := func(method, path string, user models.UserID, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		return send(t, method, path, "", user, status)
+	}
+	t.Run("owner sharing status", func(t *testing.T) {
+		check := func(method, path, body string, status int, want bool) string {
+			t.Helper()
+			w := send(t, method, path, body, owner, status)
+			var result struct {
+				ID     string `json:"id"`
+				Shared *bool  `json:"is_shared"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(w.Body.String(), "share_token") {
+				t.Fatal("owner response exposes share_token")
+			}
+			if result.ID == "" || result.Shared == nil || *result.Shared != want {
+				t.Fatalf("%s %s expected %d is_shared=%t, got %d %s", method, path, status, want, w.Code, w.Body)
+			}
+			return result.ID
+		}
+		const root = "/api/v1/playlists"
+		id := check("POST", root, `{"name":"Sharing test"}`, 201, false)
+		url := root + "/" + id
+		send(t, "POST", url+"/share", "", owner, 200)
+		check("GET", url, "", 200, true)
+		check("GET", url, "", 200, true)
+		check("PUT", url, `{"name":"Renamed"}`, 200, true)
+		check("POST", url+"/tracks", `{"track_ids":["`+first+`"]}`, 200, true)
+		check("DELETE", url+"/tracks/"+first, "", 200, true)
+		send(t, "DELETE", url+"/share", "", owner, 204)
+		check("GET", url, "", 200, false)
+		send(t, "POST", url+"/share", "", owner, 200)
+		check("GET", url, "", 200, true)
+		send(t, "DELETE", url, "", owner, 204)
+	})
 	path := "/api/v1/playlists/" + string(playlist.ID) + "/share"
 	request("POST", path, owner, 403)
 	request("DELETE", path, owner, 403)

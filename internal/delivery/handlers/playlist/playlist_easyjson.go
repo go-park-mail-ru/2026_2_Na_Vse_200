@@ -339,7 +339,186 @@ func (v *playlistRequest) UnmarshalJSON(data []byte) error {
 func (v *playlistRequest) UnmarshalEasyJSON(l *jlexer.Lexer) {
 	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist3(l, v)
 }
-func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(in *jlexer.Lexer, out *listResponse) {
+func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(in *jlexer.Lexer, out *ownerDetail) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		if isTopLevel {
+			in.Consumed()
+		}
+		in.Skip()
+		return
+	}
+	in.Delim('{')
+	for !in.IsDelim('}') {
+		key := in.UnsafeFieldName(false)
+		in.WantColon()
+		switch key {
+		case "is_shared":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.IsShared = bool(in.Bool())
+			}
+		case "description":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.Description = string(in.String())
+			}
+		case "tracks":
+			if in.IsNull() {
+				in.Skip()
+				out.Tracks = nil
+			} else {
+				in.Delim('[')
+				if out.Tracks == nil {
+					if !in.IsDelim(']') {
+						out.Tracks = make([]home.TrackResponse, 0, 0)
+					} else {
+						out.Tracks = []home.TrackResponse{}
+					}
+				} else {
+					out.Tracks = (out.Tracks)[:0]
+				}
+				for !in.IsDelim(']') {
+					var v7 home.TrackResponse
+					if in.IsNull() {
+						in.Skip()
+					} else {
+						(v7).UnmarshalEasyJSON(in)
+					}
+					out.Tracks = append(out.Tracks, v7)
+					in.WantComma()
+				}
+				in.Delim(']')
+			}
+		case "id":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.ID = models.PlaylistID(in.String())
+			}
+		case "name":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.Name = string(in.String())
+			}
+		case "cover_url":
+			if in.IsNull() {
+				in.Skip()
+				out.CoverURL = nil
+			} else {
+				if out.CoverURL == nil {
+					out.CoverURL = new(string)
+				}
+				if in.IsNull() {
+					in.Skip()
+				} else {
+					*out.CoverURL = string(in.String())
+				}
+			}
+		case "track_count":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.TrackCount = int(in.Int())
+			}
+		default:
+			in.AddError(&jlexer.LexerError{
+				Offset: in.GetPos(),
+				Reason: "unknown field",
+				Data:   key,
+			})
+		}
+		in.WantComma()
+	}
+	in.Delim('}')
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(out *jwriter.Writer, in ownerDetail) {
+	out.RawByte('{')
+	first := true
+	_ = first
+	{
+		const prefix string = ",\"is_shared\":"
+		out.RawString(prefix[1:])
+		out.Bool(bool(in.IsShared))
+	}
+	{
+		const prefix string = ",\"description\":"
+		out.RawString(prefix)
+		out.String(string(in.Description))
+	}
+	{
+		const prefix string = ",\"tracks\":"
+		out.RawString(prefix)
+		if in.Tracks == nil && (out.Flags&jwriter.NilSliceAsEmpty) == 0 {
+			out.RawString("null")
+		} else {
+			out.RawByte('[')
+			for v8, v9 := range in.Tracks {
+				if v8 > 0 {
+					out.RawByte(',')
+				}
+				(v9).MarshalEasyJSON(out)
+			}
+			out.RawByte(']')
+		}
+	}
+	{
+		const prefix string = ",\"id\":"
+		out.RawString(prefix)
+		out.String(string(in.ID))
+	}
+	{
+		const prefix string = ",\"name\":"
+		out.RawString(prefix)
+		out.String(string(in.Name))
+	}
+	{
+		const prefix string = ",\"cover_url\":"
+		out.RawString(prefix)
+		if in.CoverURL == nil {
+			out.RawString("null")
+		} else {
+			out.String(string(*in.CoverURL))
+		}
+	}
+	{
+		const prefix string = ",\"track_count\":"
+		out.RawString(prefix)
+		out.Int(int(in.TrackCount))
+	}
+	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v ownerDetail) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v ownerDetail) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *ownerDetail) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *ownerDetail) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(l, v)
+}
+func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(in *jlexer.Lexer, out *listResponse) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -369,13 +548,13 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(in *jl
 					out.Playlists = (out.Playlists)[:0]
 				}
 				for !in.IsDelim(']') {
-					var v7 card
+					var v10 card
 					if in.IsNull() {
 						in.Skip()
 					} else {
-						(v7).UnmarshalEasyJSON(in)
+						(v10).UnmarshalEasyJSON(in)
 					}
-					out.Playlists = append(out.Playlists, v7)
+					out.Playlists = append(out.Playlists, v10)
 					in.WantComma()
 				}
 				in.Delim(']')
@@ -394,7 +573,7 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(in *jl
 		in.Consumed()
 	}
 }
-func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(out *jwriter.Writer, in listResponse) {
+func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(out *jwriter.Writer, in listResponse) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -405,11 +584,11 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(out *j
 			out.RawString("null")
 		} else {
 			out.RawByte('[')
-			for v8, v9 := range in.Playlists {
-				if v8 > 0 {
+			for v11, v12 := range in.Playlists {
+				if v11 > 0 {
 					out.RawByte(',')
 				}
-				(v9).MarshalEasyJSON(out)
+				(v12).MarshalEasyJSON(out)
 			}
 			out.RawByte(']')
 		}
@@ -420,27 +599,27 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(out *j
 // MarshalJSON supports json.Marshaler interface
 func (v listResponse) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(&w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v listResponse) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist4(w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *listResponse) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(&r, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *listResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist4(l, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(l, v)
 }
-func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(in *jlexer.Lexer, out *importResponse) {
+func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(in *jlexer.Lexer, out *importResponse) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -476,13 +655,13 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(in *jl
 					out.Skipped = (out.Skipped)[:0]
 				}
 				for !in.IsDelim(']') {
-					var v10 string
+					var v13 string
 					if in.IsNull() {
 						in.Skip()
 					} else {
-						v10 = string(in.String())
+						v13 = string(in.String())
 					}
-					out.Skipped = append(out.Skipped, v10)
+					out.Skipped = append(out.Skipped, v13)
 					in.WantComma()
 				}
 				in.Delim(']')
@@ -501,7 +680,7 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(in *jl
 		in.Consumed()
 	}
 }
-func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(out *jwriter.Writer, in importResponse) {
+func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(out *jwriter.Writer, in importResponse) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -517,11 +696,11 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(out *j
 			out.RawString("null")
 		} else {
 			out.RawByte('[')
-			for v11, v12 := range in.Skipped {
-				if v11 > 0 {
+			for v14, v15 := range in.Skipped {
+				if v14 > 0 {
 					out.RawByte(',')
 				}
-				out.String(string(v12))
+				out.String(string(v15))
 			}
 			out.RawByte(']')
 		}
@@ -532,27 +711,27 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(out *j
 // MarshalJSON supports json.Marshaler interface
 func (v importResponse) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(&w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v importResponse) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist5(w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *importResponse) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(&r, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *importResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist5(l, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(l, v)
 }
-func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(in *jlexer.Lexer, out *detail) {
+func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(in *jlexer.Lexer, out *detail) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -588,13 +767,13 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(in *jl
 					out.Tracks = (out.Tracks)[:0]
 				}
 				for !in.IsDelim(']') {
-					var v13 home.TrackResponse
+					var v16 home.TrackResponse
 					if in.IsNull() {
 						in.Skip()
 					} else {
-						(v13).UnmarshalEasyJSON(in)
+						(v16).UnmarshalEasyJSON(in)
 					}
-					out.Tracks = append(out.Tracks, v13)
+					out.Tracks = append(out.Tracks, v16)
 					in.WantComma()
 				}
 				in.Delim(']')
@@ -645,7 +824,7 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(in *jl
 		in.Consumed()
 	}
 }
-func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(out *jwriter.Writer, in detail) {
+func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(out *jwriter.Writer, in detail) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -661,11 +840,11 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(out *j
 			out.RawString("null")
 		} else {
 			out.RawByte('[')
-			for v14, v15 := range in.Tracks {
-				if v14 > 0 {
+			for v17, v18 := range in.Tracks {
+				if v17 > 0 {
 					out.RawByte(',')
 				}
-				(v15).MarshalEasyJSON(out)
+				(v18).MarshalEasyJSON(out)
 			}
 			out.RawByte(']')
 		}
@@ -700,27 +879,27 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(out *j
 // MarshalJSON supports json.Marshaler interface
 func (v detail) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(&w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v detail) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist6(w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *detail) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(&r, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *detail) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist6(l, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(l, v)
 }
-func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(in *jlexer.Lexer, out *card) {
+func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist8(in *jlexer.Lexer, out *card) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -780,7 +959,7 @@ func easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(in *jl
 		in.Consumed()
 	}
 }
-func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(out *jwriter.Writer, in card) {
+func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist8(out *jwriter.Writer, in card) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -814,23 +993,23 @@ func easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(out *j
 // MarshalJSON supports json.Marshaler interface
 func (v card) MarshalJSON() ([]byte, error) {
 	w := jwriter.Writer{}
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(&w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist8(&w, v)
 	return w.Buffer.BuildBytes(), w.Error
 }
 
 // MarshalEasyJSON supports easyjson.Marshaler interface
 func (v card) MarshalEasyJSON(w *jwriter.Writer) {
-	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist7(w, v)
+	easyjson3b1bf41aEncode20262NaVse200InternalDeliveryHandlersPlaylist8(w, v)
 }
 
 // UnmarshalJSON supports json.Unmarshaler interface
 func (v *card) UnmarshalJSON(data []byte) error {
 	r := jlexer.Lexer{Data: data}
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(&r, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist8(&r, v)
 	return r.Error()
 }
 
 // UnmarshalEasyJSON supports easyjson.Unmarshaler interface
 func (v *card) UnmarshalEasyJSON(l *jlexer.Lexer) {
-	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist7(l, v)
+	easyjson3b1bf41aDecode20262NaVse200InternalDeliveryHandlersPlaylist8(l, v)
 }

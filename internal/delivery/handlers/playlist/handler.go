@@ -77,6 +77,16 @@ type detail struct {
 	Tracks      []home.TrackResponse `json:"tracks"`
 }
 
+//easyjson:json
+type ownerDetail struct {
+	detail
+	IsShared bool `json:"is_shared"`
+}
+
+func newOwnerDetail(p models.PlaylistPage) ownerDetail {
+	return ownerDetail{detail: newDetail(p), IsShared: p.IsShared}
+}
+
 func newCard(p models.PlaylistPage) card {
 	item := card{ID: p.ID, Name: p.Title, TrackCount: p.TrackCount}
 	if p.CoverFileID != nil {
@@ -140,7 +150,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, owner models.UserI
 		writeError(r.Context(), w, err)
 		return
 	}
-	response.WriteJSON(r.Context(), w, http.StatusOK, newDetail(playlist))
+	response.WriteJSON(r.Context(), w, http.StatusOK, newOwnerDetail(playlist))
 }
 
 func (h *Handler) save(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -159,7 +169,7 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, owner models.User
 	if id == "" {
 		status = http.StatusCreated
 	}
-	response.WriteJSON(r.Context(), w, status, newDetail(playlist))
+	response.WriteJSON(r.Context(), w, status, newOwnerDetail(playlist))
 }
 
 func (h *Handler) importPlaylist(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -177,7 +187,7 @@ func (h *Handler) importPlaylist(w http.ResponseWriter, r *http.Request, owner m
 	if result.Created {
 		status = http.StatusCreated
 	}
-	response.WriteJSON(r.Context(), w, status, importResponse{Playlist: newDetail(result.Playlist), Skipped: result.SkippedTrackIDs})
+	response.WriteJSON(r.Context(), w, status, importResponse{Playlist: newOwnerDetail(result.Playlist), Skipped: result.SkippedTrackIDs})
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -221,7 +231,7 @@ func (h *Handler) changeTracks(
 		writeError(r.Context(), w, err)
 		return
 	}
-	response.WriteJSON(r.Context(), w, http.StatusOK, newDetail(page))
+	response.WriteJSON(r.Context(), w, http.StatusOK, newOwnerDetail(page))
 }
 
 func (h *Handler) cover(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -374,8 +384,8 @@ type listResponse struct {
 
 //easyjson:json
 type importResponse struct {
-	Playlist detail   `json:"playlist"`
-	Skipped  []string `json:"skipped_track_ids"`
+	Playlist ownerDetail `json:"playlist"`
+	Skipped  []string    `json:"skipped_track_ids"`
 }
 
 //easyjson:json

@@ -7,11 +7,11 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/internal/usecase/playlist"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
-var playlistCols = []string{"id", "title", "description", "cover_file_id"}
+var playlistCols = []string{"id", "title", "description", "cover_file_id", "is_shared"}
 
 const (
 	playlistForUpdateQuery = `FROM playlist p WHERE p\.owner_id.*FOR UPDATE`
@@ -19,7 +19,7 @@ const (
 )
 
 func playlistRow(cover any) *sqlmock.Rows {
-	return sqlmock.NewRows(playlistCols).AddRow("pl1", "Для тренировки", "бег", cover)
+	return sqlmock.NewRows(playlistCols).AddRow("pl1", "Для тренировки", "бег", cover, false)
 }
 
 func newPlaylistRepo(t *testing.T) (*PlaylistRepo, sqlmock.Sqlmock) {
