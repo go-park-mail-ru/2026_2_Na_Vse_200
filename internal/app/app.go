@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
 	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
+	roomrepo "2026_2_Na_Vse_200/internal/repository/postgres"
 	"2026_2_Na_Vse_200/pkg/httpserver"
 	"2026_2_Na_Vse_200/pkg/postgres"
 	"2026_2_Na_Vse_200/pkg/rpcmetrics"
@@ -54,8 +56,18 @@ func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
 	}
 	defer usersConn.Close()
 
+	roomCtx, stopRooms := context.WithCancel(ctx)
+	var roomWorkers sync.WaitGroup
+	defer func() {
+		stopRooms()
+		roomWorkers.Wait()
+	}()
+	roomChanges := roomrepo.NewPartyRoomChanges(pool)
 	httpMetrics := middleware.NewHTTPMetrics("monolith")
-	handler, err := newHandler(cfg, pool, newAuthClient(authConn), newArtistClient(artistConn), newUsersClient(usersConn), logger, httpMetrics)
+	handler, err := newHandler(
+		roomCtx, cfg, pool, newAuthClient(authConn), newArtistClient(artistConn), newUsersClient(usersConn),
+		roomChanges, logger, httpMetrics,
+	)
 	if err != nil {
 		return err
 	}
@@ -67,6 +79,7 @@ func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
 		}
 		defer stopMetrics()
 	}
+	roomWorkers.Go(func() { roomChanges.Watch(roomCtx) })
 	return httpserver.Serve(ctx, server, cfg.ShutdownTimeout, logger)
 }
 

@@ -13,8 +13,9 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/music"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/profile"
-	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/internal/delivery/handlers/room"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
 )
 
 const sessionCookieName = "session_id"
@@ -29,6 +30,7 @@ type Deps struct {
 	Account            profile.AccountUsecase
 	Artist             artist.ArtistUsecase
 	Media              *media.MediaHandler
+	Rooms              *room.Handler
 	CheckProfileAccess profile.CheckAccess
 }
 
@@ -44,6 +46,7 @@ type API struct {
 	accountEnabled bool
 	artist         *artist.ArtistHandler
 	media          *media.MediaHandler
+	rooms          *room.Handler
 }
 
 func New(cfg *config.Config, deps *Deps) *API {
@@ -55,6 +58,7 @@ func New(cfg *config.Config, deps *Deps) *API {
 		accountEnabled: deps.Account != nil,
 		artist:         artist.NewArtistHandler(deps.Artist),
 		media:          deps.Media,
+		rooms:          deps.Rooms,
 		music:          deps.Music,
 		playlists:      deps.Playlists,
 	}
@@ -94,6 +98,9 @@ func (a *API) Routes() *http.ServeMux {
 	}
 	if a.auth != nil && a.playlists != nil {
 		a.playlists.Register(mux, middleware.WithAuth(sessionCookieName, a.auth.SessionByID))
+	}
+	if a.auth != nil && a.rooms != nil {
+		a.rooms.Register(mux, middleware.WithAuth(sessionCookieName, a.auth.SessionByID), a.auth.SessionByID)
 	}
 	if a.auth != nil && a.favorites != nil {
 		authUser := middleware.WithAuth(sessionCookieName, a.auth.SessionByID)

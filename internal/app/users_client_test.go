@@ -78,8 +78,8 @@ func TestProfileHTTPChecksSessionOnce(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 
 	log := zerolog.Nop()
-	handler, err := newHandler(config.Config{MediaRoot: t.TempDir()}, nil,
-		newAuthClient(conn), nil, newUsersClient(conn), log, middleware.NewHTTPMetrics("profile-test"))
+	handler, err := newHandler(t.Context(), config.Config{MediaRoot: t.TempDir()}, nil,
+		newAuthClient(conn), nil, newUsersClient(conn), nil, log, middleware.NewHTTPMetrics("profile-test"))
 	if err != nil {
 		t.Fatal(err)
 	}

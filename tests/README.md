@@ -23,14 +23,14 @@ go test ./internal/delivery/handlers -run TestSignupWithMocks -v
 
 ```powershell
 go test ./... '-coverpkg=./...' '-coverprofile=cover.out'
-Get-Content cover.out | Where-Object { $_ -notmatch '/mocks/|/mock_[^/]*\.go:|_easyjson\.go:|\.pb\.go:' } | Set-Content -Encoding ascii cover.filtered.out
-go tool cover '-func=cover.filtered.out'
+Get-Content cover.out | Where-Object { $_ -notmatch '/mocks/|/mock_[^/]*\.go|_easyjson\.go:|/[^/]*\.pb\.go:' } | Set-Content -Encoding ascii cover.nomocks.out
+go tool cover '-func=cover.nomocks.out'
 ```
 
 Общий процент — в строке `total`. Для просмотра по строкам в браузере:
 
 ```powershell
-go tool cover '-html=cover.filtered.out'
+go tool cover '-html=cover.nomocks.out'
 ```
 
 Из расчёта исключаются сгенерированные моки, файлы `*_easyjson.go` и `*.pb.go`. `-coverpkg=./...` учитывает вызовы между пакетами.

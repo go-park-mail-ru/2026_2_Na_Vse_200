@@ -49,4 +49,26 @@ GRANT SELECT ON TABLE public.artist, public.album, public.track,
     public.track_artist, public.album_artist TO music_artist;
 GRANT SELECT (id, duration_ms) ON TABLE public.media_file TO music_artist;
 
+DO $$
+BEGIN
+    IF to_regclass('public.music_room') IS NOT NULL THEN
+        REVOKE ALL ON TABLE public.music_room, public.music_room_guest, public.music_room_queue
+            FROM PUBLIC, music_api, music_auth, music_users, music_artist, music_monitor;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.music_room TO music_api;
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.music_room_guest, public.music_room_queue TO music_api;
+    END IF;
+    IF to_regclass('public.music_room_member') IS NOT NULL THEN
+        REVOKE ALL ON TABLE public.music_room_member
+            FROM PUBLIC, music_api, music_auth, music_users, music_artist, music_monitor;
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.music_room_member TO music_api;
+        IF EXISTS (
+            SELECT FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'music_room_queue' AND column_name = 'added_by_account_id'
+        ) THEN
+            GRANT DELETE ON TABLE public.music_room_member TO music_api;
+        END IF;
+    END IF;
+END
+$$;
+
 COMMIT;
