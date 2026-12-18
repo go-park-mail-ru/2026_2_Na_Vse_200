@@ -3,8 +3,8 @@ package app
 import (
 	"strings"
 
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 func rpcMediaFileID(id, legacyURL string) *models.MediaFileID {

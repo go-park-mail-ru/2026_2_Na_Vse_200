@@ -1,16 +1,23 @@
 package postgres_test
 
 import (
+	playlistapi "2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
+	"2026_2_Na_Vse_200/internal/delivery/middleware"
+	"2026_2_Na_Vse_200/internal/security"
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
-	"2026_2_Na_Vse_200/internal/storage"
 	playlistusecase "2026_2_Na_Vse_200/internal/usecase/playlist"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/storage"
 )
 
 func TestRK3CatalogAndPlaylists(t *testing.T) {
@@ -116,6 +123,140 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 	if _, err := playlists.Get(ctx, other, "m21-first"); !errors.Is(err, models.ErrPlaylistNotFound) {
 		t.Fatalf("foreign legacy link: %v", err)
 	}
+	mux := http.NewServeMux()
+	playlistapi.New(playlists, blobs).Register(mux, middleware.WithAuth("sid", func(_ context.Context, id models.SessionID) (models.Session, error) {
+		return models.Session{UserID: models.UserID(id)}, nil
+	}))
+	send := func(t *testing.T, method, path, body string, user models.UserID, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if user != "" {
+			r.AddCookie(&http.Cookie{Name: "sid", Value: string(user)})
+		}
+		w := httptest.NewRecorder()
+		if method != "GET" && status != 403 {
+			r.AddCookie(&http.Cookie{Name: security.CSRFCookieName, Value: "test"})
+			r.Header.Set(security.CSRFHeaderName, "test")
+		}
+		middleware.WithCSRF(mux).ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s: got %d want %d", method, w.Code, status)
+		}
+		if status != 403 && status != 401 && !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal("cacheable share")
+		}
+		return w
+	}
+	request := func(method, path string, user models.UserID, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		return send(t, method, path, "", user, status)
+	}
+	t.Run("owner sharing status", func(t *testing.T) {
+		check := func(method, path, body string, status int, want bool) string {
+			t.Helper()
+			w := send(t, method, path, body, owner, status)
+			var result struct {
+				ID     string `json:"id"`
+				Shared *bool  `json:"is_shared"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(w.Body.String(), "share_token") {
+				t.Fatal("owner response exposes share_token")
+			}
+			if result.ID == "" || result.Shared == nil || *result.Shared != want {
+				t.Fatalf("%s %s expected %d is_shared=%t, got %d %s", method, path, status, want, w.Code, w.Body)
+			}
+			return result.ID
+		}
+		const root = "/api/v1/playlists"
+		id := check("POST", root, `{"name":"Sharing test"}`, 201, false)
+		url := root + "/" + id
+		send(t, "POST", url+"/share", "", owner, 200)
+		check("GET", url, "", 200, true)
+		check("GET", url, "", 200, true)
+		check("PUT", url, `{"name":"Renamed"}`, 200, true)
+		check("POST", url+"/tracks", `{"track_ids":["`+first+`"]}`, 200, true)
+		check("DELETE", url+"/tracks/"+first, "", 200, true)
+		send(t, "DELETE", url+"/share", "", owner, 204)
+		check("GET", url, "", 200, false)
+		send(t, "POST", url+"/share", "", owner, 200)
+		check("GET", url, "", 200, true)
+		send(t, "DELETE", url, "", owner, 204)
+	})
+	path := "/api/v1/playlists/" + string(playlist.ID) + "/share"
+	request("POST", path, owner, 403)
+	request("DELETE", path, owner, 403)
+	request("POST", path, "", 401)
+	request("POST", path, other, 404)
+	request("DELETE", path, "", 401)
+	resp := request("POST", path, owner, 200)
+	var link struct {
+		Token string `json:"share_token"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &link); err != nil {
+		t.Fatal(err)
+	}
+	public := "/api/v1/shared/playlists/" + link.Token
+	request("GET", "/api/v1/shared/playlists/invalid", "", 404)
+	var view struct {
+		ID     string `json:"id"`
+		Name   string `json:"name"`
+		Cover  string `json:"cover_url"`
+		Count  int    `json:"track_count"`
+		Tracks []struct {
+			ID string `json:"id"`
+		} `json:"tracks"`
+	}
+	if err := json.Unmarshal(request("GET", public, "", 200).Body.Bytes(), &view); err != nil || view.ID != string(playlist.ID) || view.Name != playlist.Title || view.Cover != public+"/cover" || view.Count != len(got.Tracks) || len(view.Tracks) != view.Count {
+		t.Fatalf("shared response mismatch: %v", err)
+	}
+	for i, tr := range view.Tracks {
+		if tr.ID != string(got.Tracks[i].ID) {
+			t.Fatal("wrong track order")
+		}
+	}
+	request("GET", view.Cover, "", 200)
+	token, err := playlists.Share(ctx, owner, string(playlist.ID))
+	if token != link.Token || err != nil || len(token) != 43 {
+		t.Fatalf("share: %v", err)
+	}
+	if again, err := playlists.Share(ctx, owner, "m21-first"); err != nil || again != token {
+		t.Fatalf("repeat: %v", err)
+	}
+	if _, err := playlists.Share(ctx, other, string(playlist.ID)); !errors.Is(err, models.ErrPlaylistNotFound) {
+		t.Fatalf("foreign share: %v", err)
+	}
+	if err := playlists.Revoke(ctx, other, string(playlist.ID)); !errors.Is(err, models.ErrPlaylistNotFound) {
+		t.Fatalf("foreign revoke: %v", err)
+	}
+	shared, err := playlists.Shared(ctx, token)
+	if err != nil || shared.ID != playlist.ID || shared.TrackCount != got.TrackCount {
+		t.Fatalf("shared: %v", err)
+	}
+	if cover, err := playlists.SharedCover(ctx, token); err != nil || cover.ID != *playlist.CoverFileID {
+		t.Fatalf("cover: %v", err)
+	}
+	request("DELETE", path, owner, 204)
+	request("GET", public, "", 404)
+	request("GET", view.Cover, "", 404)
+	if err := playlists.Revoke(ctx, owner, string(playlist.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := playlists.Shared(ctx, token); !errors.Is(err, models.ErrPlaylistNotFound) {
+		t.Fatalf("revoked: %v", err)
+	}
+	if _, err := playlists.SharedCover(ctx, token); !errors.Is(err, models.ErrMediaFileNotFound) {
+		t.Fatalf("revoked cover: %v", err)
+	}
+	fresh, err := playlists.Share(ctx, owner, string(playlist.ID))
+	if err != nil || fresh == token {
+		t.Fatalf("rotation: %v", err)
+	}
 	oldCover, err := playlists.Cover(ctx, owner, string(playlist.ID), string(*playlist.CoverFileID))
 	if err != nil || !strings.HasPrefix(oldCover.StorageKey, models.PlaylistCoverPrefix) {
 		t.Fatalf("original cover: %+v %v", oldCover, err)
@@ -177,6 +318,8 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 	if err := playlists.Delete(ctx, owner, string(playlist.ID)); err != nil {
 		t.Fatal(err)
 	}
+	request("GET", "/api/v1/shared/playlists/"+fresh, "", 404)
+
 	if _, err := playlists.Import(ctx, owner, importInput); !errors.Is(err, models.ErrPlaylistImportDeleted) {
 		t.Fatalf("replay after deletion: %v", err)
 	}

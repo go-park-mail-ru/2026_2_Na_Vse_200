@@ -16,6 +16,7 @@ type PlaylistPage struct {
 	Description string
 	CoverFileID *MediaFileID
 	TrackCount  int
+	IsShared    bool
 	Tracks      []Track
 }
 

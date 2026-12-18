@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/partyroom"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 type socketControlUseCase struct {

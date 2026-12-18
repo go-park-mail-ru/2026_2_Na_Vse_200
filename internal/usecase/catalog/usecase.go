@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/rs/zerolog"
+	"2026_2_Na_Vse_200/pkg/events"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 const homeLimit = 20
@@ -19,6 +19,7 @@ type Home struct {
 }
 
 type Usecase struct {
+	events  events.EventSink
 	catalog ports.CatalogRepository
 }
 
@@ -27,29 +28,35 @@ func New(catalog ports.CatalogRepository) *Usecase {
 }
 
 func (u *Usecase) Home(ctx context.Context) (Home, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "catalog.home").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "catalog.home"})
 
 	tracks, err := u.catalog.HomeTracks(ctx, homeLimit)
 	if err != nil {
-		log.Error().Err(err).Msg("catalog.Home: чтение треков")
+		u.events.Record(ctx, "catalog.Home: чтение треков", err, nil)
 		return Home{}, fmt.Errorf("home tracks: %w", err)
 	}
-	log.Info().Int("count", len(tracks)).Msg("catalog.Home: треки получены")
+	u.events.Record(ctx, "catalog.Home: треки получены", nil, map[string]any{"count": len(tracks)})
 
 	artists, err := u.catalog.HomeArtists(ctx, homeLimit)
 	if err != nil {
-		log.Error().Err(err).Msg("catalog.Home: чтение исполнителей")
+		u.events.Record(ctx, "catalog.Home: чтение исполнителей", err, nil)
 		return Home{}, fmt.Errorf("home artists: %w", err)
 	}
-	log.Info().Int("count", len(artists)).Msg("catalog.Home: исполнители получены")
+	u.events.Record(ctx, "catalog.Home: исполнители получены", nil, map[string]any{"count": len(artists)})
 
 	albums, err := u.catalog.HomeAlbums(ctx, homeLimit)
 	if err != nil {
-		log.Error().Err(err).Msg("catalog.Home: чтение альбомов")
+		u.events.Record(ctx, "catalog.Home: чтение альбомов", err, nil)
 		return Home{}, fmt.Errorf("home albums: %w", err)
 	}
-	log.Info().Int("count", len(albums)).Msg("catalog.Home: альбомы получены")
+	u.events.Record(ctx, "catalog.Home: альбомы получены", nil, map[string]any{"count": len(albums)})
 
 	return Home{Tracks: tracks, Artists: artists, Albums: albums}, nil
+}
+
+// WithEvents binds diagnostics at the composition root.
+func (u *Usecase) WithEvents(sink events.EventSink) *Usecase {
+	u.events = sink
+	return u
 }

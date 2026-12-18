@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"2026_2_Na_Vse_200/internal/models"
 	roommodel "2026_2_Na_Vse_200/internal/models/partyroom"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 type PartyRoomRepository interface {

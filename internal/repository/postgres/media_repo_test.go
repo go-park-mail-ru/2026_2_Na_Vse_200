@@ -8,7 +8,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 var mediaCols = []string{"id", "storage_key", "mime_type", "byte_size", "duration_ms", "created_at", "updated_at"}

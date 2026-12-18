@@ -76,13 +76,13 @@ func TestEmbeddedMigrationsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, dirty, err := runner.Version()
-	if err != nil || version != 16 || dirty {
+	if err != nil || version != 17 || dirty {
 		t.Fatalf("version=%d dirty=%t error=%v", version, dirty, err)
 	}
 	if err := applyMigrations(ctx, runner, command{action: "up"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyMigrations(ctx, runner, command{action: "down", steps: 8}); err != nil {
+	if err := applyMigrations(ctx, runner, command{action: "down", steps: 10}); err != nil {
 		t.Fatal(err)
 	}
 	version, dirty, err = runner.Version()
@@ -173,5 +173,38 @@ func assertTable(t *testing.T, db *sql.DB, name string, want bool) {
 	}
 	if table.Valid != want {
 		t.Fatalf("table %s exists=%t, want %t", name, table.Valid, want)
+	}
+}
+
+func TestUpgradeRoomSchemaWithoutPlaylistShare(t *testing.T) {
+	db := migrationDatabase(t)
+	runner, err := newMigrator(t.Context(), db, migrations.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runner.Close()
+	if err := runner.Migrate(16); err != nil {
+		t.Fatal(err)
+	}
+	// Reproduce dev's version 16 in this isolated test schema.
+	if _, err := db.ExecContext(t.Context(), "DROP TABLE playlist_share"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Up(); err != nil {
+		t.Fatal(err)
+	}
+	var original, after int64
+	const relation = "SELECT 'playlist_share'::regclass::oid::bigint"
+	if err := db.QueryRowContext(t.Context(), relation).Scan(&original); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Steps(-1); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Up(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(t.Context(), relation).Scan(&after); err != nil || after != original {
+		t.Fatalf("playlist_share replaced after rollback and upgrade: %d -> %d, err=%v", original, after, err)
 	}
 }

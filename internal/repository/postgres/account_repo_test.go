@@ -8,7 +8,7 @@ import (
 
 	"2026_2_Na_Vse_200/auth-microservice/repository"
 	"2026_2_Na_Vse_200/auth-microservice/sessions"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
 )
 

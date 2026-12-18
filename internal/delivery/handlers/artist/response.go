@@ -5,11 +5,13 @@ import (
 	"time"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
-	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -output_filename artist_easyjson.go .
+
+//easyjson:json
 type pageResponse struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
@@ -19,6 +21,7 @@ type pageResponse struct {
 	Albums    []albumResponse `json:"albums"`
 }
 
+//easyjson:json
 type trackResponse struct {
 	ID         string              `json:"id"`
 	Title      string              `json:"title"`
@@ -27,6 +30,7 @@ type trackResponse struct {
 	Artists    []artistRefResponse `json:"artists"`
 }
 
+//easyjson:json
 type albumResponse struct {
 	ID          string              `json:"id"`
 	Title       string              `json:"title"`
@@ -35,12 +39,13 @@ type albumResponse struct {
 	Artists     []artistRefResponse `json:"artists"`
 }
 
+//easyjson:json
 type artistRefResponse struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
 
-func newPageResponse(page artistusecase.ArtistPage) (pageResponse, error) {
+func newPageResponse(page models.ArtistPage) (pageResponse, error) {
 	id, err := idToString(string(page.Artist.ID))
 	if err != nil {
 		return pageResponse{}, fmt.Errorf("artist id: %w", err)

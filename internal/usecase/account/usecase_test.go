@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"2026_2_Na_Vse_200/internal/auth"
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 type usersStub struct {

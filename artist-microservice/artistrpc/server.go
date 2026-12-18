@@ -6,21 +6,26 @@ import (
 	"uuid"
 
 	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/usecase/artist"
-	"2026_2_Na_Vse_200/internal/validation"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/artist-microservice/artist"
+	"2026_2_Na_Vse_200/pkg/validation"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type Server struct {
-	artistv1.UnimplementedArtistServiceServer
-	artists *artist.ArtistUsecase
+type ArtistService interface {
+	Page(context.Context, models.ArtistID) (artist.ArtistPage, error)
+	PageAt(context.Context, models.ArtistID, int, int) (artist.ArtistPage, error)
 }
 
-func NewServer(artists *artist.ArtistUsecase) *Server {
+type Server struct {
+	artistv1.UnimplementedArtistServiceServer
+	artists ArtistService
+}
+
+func NewServer(artists ArtistService) *Server {
 	return &Server{artists: artists}
 }
 
@@ -38,12 +43,11 @@ func (s *Server) GetArtistPage(ctx context.Context, req *artistv1.GetArtistPageR
 		if req.Limit != nil {
 			limit = int(req.GetLimit())
 		}
-		if !validation.ValidPagination(limit, offset) {
-			return nil, status.Error(codes.InvalidArgument, "invalid pagination")
-		}
 		page, err = s.artists.PageAt(ctx, models.ArtistID(id.String()), limit, offset)
 	}
 	switch {
+	case errors.Is(err, artist.ErrInvalidPagination):
+		return nil, status.Error(codes.InvalidArgument, "invalid pagination")
 	case errors.Is(err, models.ErrArtistNotFound):
 		return nil, status.Error(codes.NotFound, "artist not found")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

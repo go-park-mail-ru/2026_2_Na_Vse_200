@@ -4,34 +4,35 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"time"
+	"io"
+	"net/http"
 	"uuid"
 
-	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/usecase/profile"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/users-microservice/profile"
 	usersv1 "2026_2_Na_Vse_200/users-microservice/api/users/v1"
 	"github.com/rs/zerolog"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type SessionClient interface {
-	GetSession(context.Context, *authv1.SessionRequest, ...grpc.CallOption) (*authv1.Session, error)
+type ProfileService interface {
+	Get(context.Context, models.UserID, models.UserID) (models.User, error)
+	Update(context.Context, models.UserID, models.UserID, profile.ProfileUpdateInput) (models.User, error)
+	UploadAvatar(context.Context, models.UserID, models.UserID, string, int64, io.Reader) (models.User, error)
 }
 
 type Server struct {
 	usersv1.UnimplementedUsersServiceServer
-	profiles *profile.ProfileUsecase
-	auth     SessionClient
+	profiles     ProfileService
+	sessionOwner func(context.Context, string) (models.UserID, error)
 }
 
-func NewServer(profiles *profile.ProfileUsecase, auth SessionClient) *Server {
-	return &Server{profiles: profiles, auth: auth}
+func NewServer(profiles ProfileService, auth SessionClient) *Server {
+	return &Server{profiles: profiles, sessionOwner: sessionOwner(auth)}
 }
 
 func (s *Server) authorize(ctx context.Context, target *usersv1.ProfileRequest) (owner, requested models.UserID, err error) {
@@ -43,27 +44,16 @@ func (s *Server) authorize(ctx context.Context, target *usersv1.ProfileRequest) 
 		return "", "", status.Error(codes.InvalidArgument, "invalid user ID")
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	session, err := s.auth.GetSession(ctx, &authv1.SessionRequest{SessionId: target.GetSessionId()})
+	owner, err = s.sessionOwner(ctx, target.GetSessionId())
 	if err != nil {
-		switch status.Code(err) {
-		case codes.Unauthenticated, codes.Canceled, codes.DeadlineExceeded:
-			return "", "", err
-		default:
-			zerolog.Ctx(ctx).Error().Err(err).Msg("не удалось проверить сессию через Auth")
-			return "", "", status.Error(codes.Unavailable, "authorization unavailable")
-		}
+		return "", "", err
 	}
-	accountID, err := uuid.Parse(session.GetUserId())
-	if err != nil {
-		zerolog.Ctx(ctx).Error().Msg("Auth вернул сессию без корректного ID пользователя")
-		return "", "", status.Error(codes.Unavailable, "authorization unavailable")
+	requested = models.UserID(id.String())
+	// Reject a foreign target before processing an avatar or profile fields.
+	if err := profile.EnsureOwner(owner, requested); err != nil {
+		return "", "", profileStatus(ctx, err)
 	}
-	if accountID != id {
-		return "", "", status.Error(codes.PermissionDenied, "profile access denied")
-	}
-	return models.UserID(accountID.String()), models.UserID(id.String()), nil
+	return owner, requested, nil
 }
 
 func (s *Server) GetProfile(ctx context.Context, req *usersv1.ProfileRequest) (*usersv1.Profile, error) {
@@ -95,10 +85,7 @@ func (s *Server) UploadAvatar(ctx context.Context, req *usersv1.UploadAvatarRequ
 	if len(image) == 0 || len(image) > profile.MaxAvatarBytes {
 		return nil, profileStatus(ctx, models.ErrInvalidAvatar)
 	}
-	mime, err := profile.DetectAvatarMIME(image)
-	if err != nil {
-		return nil, profileStatus(ctx, err)
-	}
+	mime := http.DetectContentType(image)
 	user, err := s.profiles.UploadAvatar(ctx, owner, id, mime, int64(len(image)), bytes.NewReader(image))
 	return encodeProfile(ctx, user, err)
 }

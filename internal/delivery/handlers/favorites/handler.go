@@ -9,17 +9,17 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"github.com/rs/zerolog"
 )
 
-type Repository interface {
+type Usecase interface {
 	FavoriteTracks(context.Context, models.UserID) ([]models.Track, error)
 	SetFavorite(context.Context, models.UserID, models.TrackID, bool) error
 }
-type Handler struct{ repo Repository }
+type Handler struct{ favorites Usecase }
 
-func NewFavoritesHandler(repo Repository) *Handler { return &Handler{repo: repo} }
+func NewFavoritesHandler(favorites Usecase) *Handler { return &Handler{favorites: favorites} }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	session, ok := middleware.SessionFromContext(r.Context())
@@ -28,7 +28,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tracks, err := h.repo.FavoriteTracks(r.Context(), session.UserID)
+	tracks, err := h.favorites.FavoriteTracks(r.Context(), session.UserID)
 	if err != nil {
 		zerolog.Ctx(r.Context()).Error().Err(err).Str("operation", "favorites.list").Msg("list favorites")
 		response.WriteError(r.Context(), w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
@@ -40,10 +40,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, string(track.ID))
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	response.WriteJSON(r.Context(), w, http.StatusOK, struct {
-		TrackIDs []string             `json:"track_ids"`
-		Tracks   []home.TrackResponse `json:"tracks"`
-	}{TrackIDs: ids, Tracks: home.NewTrackResponses(tracks)})
+	response.WriteJSON(r.Context(), w, http.StatusOK, favoritesResponse{TrackIDs: ids, Tracks: home.NewTrackResponses(tracks)})
 }
 
 func (h *Handler) Set(w http.ResponseWriter, r *http.Request) {
@@ -58,7 +55,7 @@ func (h *Handler) Set(w http.ResponseWriter, r *http.Request) {
 		response.WriteError(r.Context(), w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
 		return
 	}
-	err = h.repo.SetFavorite(r.Context(), session.UserID, models.TrackID(id.String()), r.Method == http.MethodPut)
+	err = h.favorites.SetFavorite(r.Context(), session.UserID, models.TrackID(id.String()), r.Method == http.MethodPut)
 	if errors.Is(err, models.ErrTrackNotFound) {
 		response.WriteError(r.Context(), w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
 		return
@@ -71,4 +68,12 @@ func (h *Handler) Set(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -output_filename favorites_easyjson.go .
+
+//easyjson:json
+type favoritesResponse struct {
+	TrackIDs []string             `json:"track_ids"`
+	Tracks   []home.TrackResponse `json:"tracks"`
 }

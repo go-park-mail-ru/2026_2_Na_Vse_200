@@ -2,8 +2,8 @@ package profile
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"github.com/mailru/easyjson"
 	"io"
 	"net/http"
 	"uuid"
@@ -11,20 +11,19 @@ import (
 	"github.com/rs/zerolog"
 
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
-	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
-	"2026_2_Na_Vse_200/internal/validation"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/validation"
 )
 
 const (
 	maxBodySize   = 1_048_576
-	maxAvatarForm = profileusecase.MaxAvatarBytes + 1_048_576
+	maxAvatarForm = models.MaxAvatarBytes + 1_048_576
 	avatarField   = "avatar"
 )
 
 type ProfileService interface {
 	Get(ctx context.Context, sessionID models.SessionID, requestedID models.UserID) (models.User, error)
-	Update(ctx context.Context, sessionID models.SessionID, requestedID models.UserID, in profileusecase.ProfileUpdateInput) (models.User, error)
+	Update(ctx context.Context, sessionID models.SessionID, requestedID models.UserID, in models.ProfileUpdateInput) (models.User, error)
 	UploadAvatar(ctx context.Context, sessionID models.SessionID, requestedID models.UserID, image []byte) (models.User, error)
 }
 
@@ -80,7 +79,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
 	var req updateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := easyjson.UnmarshalFromReader(r.Body, &req); err != nil {
 		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
 	}
@@ -93,7 +92,7 @@ func (h *ProfileHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, form.Fields)
 		return
 	}
-	user, err := h.profiles.Update(r.Context(), sessionID, requestedID, profileusecase.ProfileUpdateInput{
+	user, err := h.profiles.Update(r.Context(), sessionID, requestedID, models.ProfileUpdateInput{
 		Email:       form.Email,
 		DisplayName: form.DisplayName,
 	})
@@ -134,12 +133,12 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	data, err := io.ReadAll(io.LimitReader(file, profileusecase.MaxAvatarBytes+1))
+	data, err := io.ReadAll(io.LimitReader(file, models.MaxAvatarBytes+1))
 	if err != nil {
 		response.WriteError(r.Context(), w, http.StatusBadRequest, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return
 	}
-	if len(data) == 0 || int64(len(data)) > profileusecase.MaxAvatarBytes {
+	if len(data) == 0 || int64(len(data)) > models.MaxAvatarBytes {
 		response.WriteFieldsError(r.Context(), w, http.StatusBadRequest, models.CodeValidationFailed, models.MsgValidationFailed, map[string]string{
 			avatarField: "Нужен JPEG, PNG или WebP до 2 МБ",
 		})
@@ -158,6 +157,7 @@ func (h *ProfileHandler) UploadAvatar(w http.ResponseWriter, r *http.Request) {
 	response.WriteJSON(r.Context(), w, http.StatusOK, body)
 }
 
+//easyjson:json
 type updateRequest struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`

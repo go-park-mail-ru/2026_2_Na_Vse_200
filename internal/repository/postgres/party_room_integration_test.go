@@ -6,10 +6,10 @@ import (
 	"testing"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/models"
 	roommodel "2026_2_Na_Vse_200/internal/models/partyroom"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
 	"2026_2_Na_Vse_200/internal/usecase/partyroom"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 func TestPartyRoomLifecycle(t *testing.T) {

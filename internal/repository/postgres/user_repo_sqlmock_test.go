@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 const insertUser = `
@@ -25,18 +25,7 @@ const findUser = `
 	FROM account
 	WHERE email = $1`
 
-const updateUser = `
-	UPDATE account SET display_name = $3
-	WHERE id = $1::uuid AND email = $2
-	RETURNING id::text, email, display_name, avatar_file_id::text, created_at`
-
-const setAvatarQuery = `
-	UPDATE account SET avatar_file_id = $2::uuid
-	WHERE id = $1::uuid
-	RETURNING id::text, email, display_name, avatar_file_id::text, created_at`
-
 var userCols = []string{"id", "email", "password_hash", "display_name", "avatar_file_id", "created_at", "credential_version"}
-var profileCols = []string{"id", "email", "display_name", "avatar_file_id", "created_at"}
 
 type sqlDB struct {
 	db *sql.DB
@@ -211,59 +200,5 @@ func TestUserGetByEmail(t *testing.T) {
 				t.Errorf("пользователь = %+v, ожидался %+v", got, tt.want)
 			}
 		})
-	}
-}
-
-// TestUserUpdateProfile проверяет изменение профиля с сохранением аватара.
-func TestUserUpdateProfile(t *testing.T) {
-	repo, mock := newUserMock(t)
-	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
-	want := models.User{
-		ID:           "11111111-1111-4111-8111-111111111111",
-		Email:        "andrey@example.com",
-		DisplayName:  "Андрей",
-		AvatarFileID: &avatar,
-		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
-	}
-	mock.ExpectBegin()
-	mock.ExpectQuery(updateUser).
-		WithArgs(string(want.ID), want.Email, want.DisplayName).
-		WillReturnRows(sqlmock.NewRows(profileCols).AddRow(string(want.ID), want.Email,
-			want.DisplayName, string(avatar), want.CreatedAt))
-
-	mock.ExpectCommit()
-	got, err := repo.UpdateProfile(context.Background(), want.ID, want.Email, want.DisplayName)
-	if err != nil {
-		t.Fatalf("UpdateProfile: %v", err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("профиль = %+v, ожидался %+v", got, want)
-	}
-}
-
-// TestUserSetAvatar проверяет привязку файла к пользователю.
-func TestUserSetAvatar(t *testing.T) {
-	repo, mock := newUserMock(t)
-	avatar := models.MediaFileID("22222222-2222-4222-8222-222222222222")
-	want := models.User{
-		ID:           "11111111-1111-4111-8111-111111111111",
-		Email:        "andrey@example.com",
-		DisplayName:  "Андрей",
-		AvatarFileID: &avatar,
-		CreatedAt:    time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC),
-	}
-	mock.ExpectBegin()
-	mock.ExpectQuery(setAvatarQuery).
-		WithArgs(string(want.ID), string(avatar)).
-		WillReturnRows(sqlmock.NewRows(profileCols).AddRow(string(want.ID), want.Email,
-			want.DisplayName, string(avatar), want.CreatedAt))
-
-	mock.ExpectCommit()
-	got, err := repo.SetAvatar(context.Background(), want.ID, avatar)
-	if err != nil {
-		t.Fatalf("SetAvatar: %v", err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("профиль = %+v, ожидался %+v", got, want)
 	}
 }

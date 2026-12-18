@@ -7,7 +7,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 const _stackBufferSize = 4 << 10
@@ -25,7 +25,7 @@ func WithRecover() Middleware {
 
 					zerolog.Ctx(r.Context()).Error().
 						Str("method", r.Method).
-						Str("url", r.URL.Path).
+						Str("url", logPath(r.URL.Path)).
 						Interface("panic", rec).
 						Str("stack", string(stackTrace)).
 						Msg("паника при обработке запроса")

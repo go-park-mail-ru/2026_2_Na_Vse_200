@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 type userRepoStub struct {
@@ -167,13 +167,13 @@ func TestUploadAvatar(t *testing.T) {
 	}
 }
 
-func TestDetectAvatarMIME(t *testing.T) {
-	png := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}
-	mime, err := DetectAvatarMIME(png)
-	if err != nil || mime != "image/png" {
-		t.Fatalf("mime=%q err=%v", mime, err)
+func TestAvatarExtension(t *testing.T) {
+	for mime, want := range map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"} {
+		if got, err := avatarExtension(mime); err != nil || got != want {
+			t.Fatalf("extension for %s = %q, err=%v", mime, got, err)
+		}
 	}
-	if _, err := DetectAvatarMIME([]byte("not-an-image")); !errors.Is(err, models.ErrInvalidAvatar) {
+	if _, err := avatarExtension("text/plain"); !errors.Is(err, models.ErrInvalidAvatar) {
 		t.Fatalf("err=%v", err)
 	}
 }

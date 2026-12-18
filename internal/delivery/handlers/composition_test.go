@@ -4,23 +4,24 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
 	"os"
 
+	artistusecase "2026_2_Na_Vse_200/artist-microservice/artist"
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/media"
-	"2026_2_Na_Vse_200/internal/models"
-	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
 	authusecase "2026_2_Na_Vse_200/internal/usecase/auth"
 	catalogusecase "2026_2_Na_Vse_200/internal/usecase/catalog"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
-	profileusecase "2026_2_Na_Vse_200/internal/usecase/profile"
+	"2026_2_Na_Vse_200/pkg/models"
+	profileusecase "2026_2_Na_Vse_200/users-microservice/profile"
 )
 
 type repositoryTestDeps struct {
 	Users    ports.UserRepository
 	Sessions authusecase.Sessions
 	Catalog  ports.CatalogRepository
-	Artists  ports.ArtistRepository
+	Artists  artistusecase.ArtistRepository
 	Media    ports.MediaRepository
 	Blobs    profileBlobStore
 	Hasher   ports.PasswordHasher
@@ -92,8 +93,8 @@ func newRepositoryTestAPI(cfg *config.Config, deps *repositoryTestDeps) *API {
 		blobs = &memoryBlobs{}
 	}
 
-	var profiles ports.ProfileRepository
-	if value, ok := deps.Users.(ports.ProfileRepository); ok {
+	var profiles profileusecase.ProfileRepository
+	if value, ok := deps.Users.(profileusecase.ProfileRepository); ok {
 		profiles = value
 	}
 
@@ -112,7 +113,7 @@ func newRepositoryTestAPI(cfg *config.Config, deps *repositoryTestDeps) *API {
 		CheckProfileAccess: checkAccess,
 		Catalog:            catalogusecase.New(deps.Catalog),
 		Artist:             artistusecase.NewArtistUsecase(artists),
-		Media:              media.NewMediaHandler(mediaRepo, blobs),
+		Media:              media.NewMediaHandler(catalogusecase.NewLibrary(nil, nil, mediaRepo), blobs),
 	}
 	if profiles != nil {
 		apiDeps.Profile = localProfileService{deps.Sessions, profileusecase.NewProfileUsecase(deps.Users.GetByID, profiles, blobs)}
@@ -146,9 +147,6 @@ func (s localProfileService) UploadAvatar(ctx context.Context, sid models.Sessio
 	if err != nil {
 		return models.User{}, err
 	}
-	mime, err := profileusecase.DetectAvatarMIME(image)
-	if err != nil {
-		return models.User{}, err
-	}
+	mime := http.DetectContentType(image)
 	return s.profiles.UploadAvatar(ctx, session.UserID, target, mime, int64(len(image)), bytes.NewReader(image))
 }

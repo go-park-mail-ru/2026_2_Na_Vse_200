@@ -3,8 +3,9 @@ package playlist
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+
 	"errors"
+	"github.com/mailru/easyjson"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
@@ -17,8 +18,8 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
 	playlistusecase "2026_2_Na_Vse_200/internal/usecase/playlist"
+	"2026_2_Na_Vse_200/pkg/models"
 	"github.com/rs/zerolog"
 )
 
@@ -28,6 +29,11 @@ const (
 )
 
 type Usecase interface {
+	Share(context.Context, models.UserID, string) (string, error)
+	Revoke(context.Context, models.UserID, string) error
+	Shared(context.Context, string) (models.PlaylistPage, error)
+	SharedCover(context.Context, string) (models.MediaFile, error)
+
 	List(context.Context, models.UserID) ([]models.PlaylistPage, error)
 	Get(context.Context, models.UserID, string) (models.PlaylistPage, error)
 	Save(context.Context, models.UserID, string, models.PlaylistInput) (models.PlaylistPage, error)
@@ -53,6 +59,9 @@ func New(playlists Usecase, blobs Blobs) *Handler {
 	return &Handler{playlists: playlists, blobs: blobs}
 }
 
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -disallow_unknown_fields -output_filename playlist_easyjson.go .
+
+//easyjson:json
 type card struct {
 	ID         models.PlaylistID `json:"id"`
 	Name       string            `json:"name"`
@@ -60,11 +69,22 @@ type card struct {
 	TrackCount int               `json:"track_count"`
 }
 
+//easyjson:json
 type detail struct {
 	card
 
 	Description string               `json:"description"`
 	Tracks      []home.TrackResponse `json:"tracks"`
+}
+
+//easyjson:json
+type ownerDetail struct {
+	detail
+	IsShared bool `json:"is_shared"`
+}
+
+func newOwnerDetail(p models.PlaylistPage) ownerDetail {
+	return ownerDetail{detail: newDetail(p), IsShared: p.IsShared}
 }
 
 func newCard(p models.PlaylistPage) card {
@@ -84,7 +104,6 @@ func newDetail(p models.PlaylistPage) detail {
 	}
 }
 
-
 func (h *Handler) Register(mux *http.ServeMux, auth middleware.Middleware) {
 	register := func(pattern string, action func(http.ResponseWriter, *http.Request, models.UserID)) {
 		mux.Handle(pattern, auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +116,10 @@ func (h *Handler) Register(mux *http.ServeMux, auth middleware.Middleware) {
 			action(w, r, session.UserID)
 		})))
 	}
+	register("POST /api/v1/playlists/{id}/share", h.share)
+	register("DELETE /api/v1/playlists/{id}/share", h.revoke)
+	mux.HandleFunc("GET /api/v1/shared/playlists/{token}", h.shared)
+	mux.HandleFunc("GET /api/v1/shared/playlists/{token}/cover", h.sharedCover)
 	register("GET /api/v1/playlists", h.list)
 	register("GET /api/v1/playlists/{id}", h.get)
 	register("POST /api/v1/playlists", h.save)
@@ -118,9 +141,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request, owner models.User
 	for _, playlist := range playlists {
 		cards = append(cards, newCard(playlist))
 	}
-	response.WriteJSON(r.Context(), w, http.StatusOK, struct {
-		Playlists []card `json:"playlists"`
-	}{Playlists: cards})
+	response.WriteJSON(r.Context(), w, http.StatusOK, listResponse{Playlists: cards})
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -129,7 +150,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, owner models.UserI
 		writeError(r.Context(), w, err)
 		return
 	}
-	response.WriteJSON(r.Context(), w, http.StatusOK, newDetail(playlist))
+	response.WriteJSON(r.Context(), w, http.StatusOK, newOwnerDetail(playlist))
 }
 
 func (h *Handler) save(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -148,7 +169,7 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request, owner models.User
 	if id == "" {
 		status = http.StatusCreated
 	}
-	response.WriteJSON(r.Context(), w, status, newDetail(playlist))
+	response.WriteJSON(r.Context(), w, status, newOwnerDetail(playlist))
 }
 
 func (h *Handler) importPlaylist(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -166,10 +187,7 @@ func (h *Handler) importPlaylist(w http.ResponseWriter, r *http.Request, owner m
 	if result.Created {
 		status = http.StatusCreated
 	}
-	response.WriteJSON(r.Context(), w, status, struct {
-		Playlist detail   `json:"playlist"`
-		Skipped  []string `json:"skipped_track_ids"`
-	}{Playlist: newDetail(result.Playlist), Skipped: result.SkippedTrackIDs})
+	response.WriteJSON(r.Context(), w, status, importResponse{Playlist: newOwnerDetail(result.Playlist), Skipped: result.SkippedTrackIDs})
 }
 
 func (h *Handler) delete(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -181,9 +199,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request, owner models.Us
 }
 
 func (h *Handler) addTracks(w http.ResponseWriter, r *http.Request, owner models.UserID) {
-	var input struct {
-		IDs []string `json:"track_ids"`
-	}
+	var input tracksRequest
 	if err := decodeJSON(http.MaxBytesReader(w, r.Body, 1<<20), &input); err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -215,7 +231,7 @@ func (h *Handler) changeTracks(
 		writeError(r.Context(), w, err)
 		return
 	}
-	response.WriteJSON(r.Context(), w, http.StatusOK, newDetail(page))
+	response.WriteJSON(r.Context(), w, http.StatusOK, newOwnerDetail(page))
 }
 
 func (h *Handler) cover(w http.ResponseWriter, r *http.Request, owner models.UserID) {
@@ -224,6 +240,9 @@ func (h *Handler) cover(w http.ResponseWriter, r *http.Request, owner models.Use
 		writeError(r.Context(), w, err)
 		return
 	}
+	h.serveCover(w, r, file)
+}
+func (h *Handler) serveCover(w http.ResponseWriter, r *http.Request, file models.MediaFile) {
 	body, err := h.blobs.Open(file.StorageKey)
 	if err != nil {
 		writeError(r.Context(), w, err)
@@ -265,7 +284,7 @@ func parseMultipartForm(r *http.Request) (playlistusecase.ImportInput, error) {
 	form.LegacyID = r.FormValue("legacy_id")
 	form.SourceAccountID = r.FormValue("source_account_id")
 	if raw := r.FormValue("track_ids"); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &form.TrackIDs); err != nil {
+		if err := easyjson.Unmarshal([]byte(raw), (*trackIDs)(&form.TrackIDs)); err != nil {
 			return form, requestError{message: "Некорректный список track_ids."}
 		}
 	}
@@ -282,10 +301,7 @@ func parseMultipartForm(r *http.Request) (playlistusecase.ImportInput, error) {
 }
 
 func parseJSONForm(body io.Reader) (playlistusecase.ImportInput, error) {
-	var input struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
-	}
+	var input playlistRequest
 	if err := decodeJSON(body, &input); err != nil {
 		return playlistusecase.ImportInput{}, err
 	}
@@ -317,15 +333,10 @@ func readCover(r *http.Request) ([]byte, string, error) {
 	return data, "image/" + format, nil
 }
 
-func decodeJSON(body io.Reader, target any) error {
-	decoder := json.NewDecoder(body)
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(target)
+func decodeJSON(body io.Reader, target easyjson.Unmarshaler) error {
+	err := easyjson.UnmarshalFromReader(body, target)
 	if err == nil {
-		err = decoder.Decode(new(any))
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
+		return nil
 	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
@@ -365,3 +376,28 @@ func writeError(ctx context.Context, w http.ResponseWriter, err error) {
 		response.WriteError(ctx, w, http.StatusInternalServerError, models.CodeInternal, models.MsgInternal)
 	}
 }
+
+//easyjson:json
+type listResponse struct {
+	Playlists []card `json:"playlists"`
+}
+
+//easyjson:json
+type importResponse struct {
+	Playlist ownerDetail `json:"playlist"`
+	Skipped  []string    `json:"skipped_track_ids"`
+}
+
+//easyjson:json
+type tracksRequest struct {
+	IDs []string `json:"track_ids"`
+}
+
+//easyjson:json
+type playlistRequest struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+//easyjson:json
+type trackIDs []string

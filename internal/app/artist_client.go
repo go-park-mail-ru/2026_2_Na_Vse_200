@@ -5,8 +5,7 @@ import (
 
 	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/artist"
-	"2026_2_Na_Vse_200/internal/models"
-	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
+	"2026_2_Na_Vse_200/pkg/models"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -23,11 +22,11 @@ func newArtistClient(conn grpc.ClientConnInterface) *artistClient {
 	return &artistClient{rpc: artistv1.NewArtistServiceClient(conn)}
 }
 
-func (c *artistClient) Page(ctx context.Context, id models.ArtistID) (artistusecase.ArtistPage, error) {
+func (c *artistClient) Page(ctx context.Context, id models.ArtistID) (models.ArtistPage, error) {
 	return c.getPage(ctx, &artistv1.GetArtistPageRequest{ArtistId: string(id)})
 }
 
-func (c *artistClient) PageAt(ctx context.Context, id models.ArtistID, limit, offset int) (artistusecase.ArtistPage, error) {
+func (c *artistClient) PageAt(ctx context.Context, id models.ArtistID, limit, offset int) (models.ArtistPage, error) {
 	return c.getPage(ctx, &artistv1.GetArtistPageRequest{
 		ArtistId: string(id),
 		Limit:    proto.Int32(int32(limit)),
@@ -35,16 +34,16 @@ func (c *artistClient) PageAt(ctx context.Context, id models.ArtistID, limit, of
 	})
 }
 
-func (c *artistClient) getPage(ctx context.Context, req *artistv1.GetArtistPageRequest) (artistusecase.ArtistPage, error) {
+func (c *artistClient) getPage(ctx context.Context, req *artistv1.GetArtistPageRequest) (models.ArtistPage, error) {
 	reply, err := c.rpc.GetArtistPage(ctx, req)
 	if status.Code(err) == codes.NotFound {
-		return artistusecase.ArtistPage{}, models.ErrArtistNotFound
+		return models.ArtistPage{}, models.ErrArtistNotFound
 	}
 	if err != nil {
-		return artistusecase.ArtistPage{}, err
+		return models.ArtistPage{}, err
 	}
 
-	page := artistusecase.ArtistPage{
+	page := models.ArtistPage{
 		Artist: models.Artist{
 			ID: models.ArtistID(reply.GetId()), Name: reply.GetName(),
 			Biography: reply.GetBiography(), ImageFileID: rpcMediaFileID(reply.GetImageFileId(), reply.GetImageUrl()),

@@ -5,17 +5,17 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"strings"
+
 	"uuid"
 
 	"github.com/rs/zerolog"
 
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
-type Repository interface {
-	GetByID(context.Context, models.MediaFileID) (models.MediaFile, error)
+type PublicFiles interface {
+	PublicFile(context.Context, models.MediaFileID) (models.MediaFile, error)
 }
 type Tracks interface {
 	GetAudio(context.Context, models.TrackID) (models.MediaFile, error)
@@ -24,12 +24,12 @@ type Blobs interface {
 	Open(string) (*os.File, error)
 }
 type MediaHandler struct {
-	media  Repository
+	media  PublicFiles
 	tracks Tracks
 	blobs  Blobs
 }
 
-func NewMediaHandler(media Repository, blobs Blobs, tracks ...Tracks) *MediaHandler {
+func NewMediaHandler(media PublicFiles, blobs Blobs, tracks ...Tracks) *MediaHandler {
 	h := &MediaHandler{media: media, blobs: blobs}
 	if len(tracks) > 0 {
 		h.tracks = tracks[0]
@@ -42,11 +42,7 @@ func (h *MediaHandler) Get(w http.ResponseWriter, r *http.Request) {
 		response.WriteError(r.Context(), w, http.StatusNotFound, models.CodeNotFound, models.MsgNotFound)
 		return
 	}
-	file, err := h.media.GetByID(r.Context(), models.MediaFileID(id.String()))
-	if err == nil && strings.HasPrefix(file.StorageKey, models.PlaylistCoverPrefix) {
-		http.NotFound(w, r)
-		return
-	}
+	file, err := h.media.PublicFile(r.Context(), models.MediaFileID(id.String()))
 	h.serve(w, r, file, err)
 }
 func (h *MediaHandler) Audio(w http.ResponseWriter, r *http.Request) {

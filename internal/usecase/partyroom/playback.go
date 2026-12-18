@@ -3,9 +3,9 @@ package partyroom
 import (
 	"context"
 
-	"2026_2_Na_Vse_200/internal/models"
 	roommodel "2026_2_Na_Vse_200/internal/models/partyroom"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 type Control struct {

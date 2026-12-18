@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	authusecase "2026_2_Na_Vse_200/internal/usecase/auth"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"

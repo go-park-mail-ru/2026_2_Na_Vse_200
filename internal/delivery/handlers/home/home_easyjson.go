@@ -48,7 +48,11 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome(in *jlexer.
 				}
 				for !in.IsDelim(']') {
 					var v1 TrackResponse
-					easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome1(in, &v1)
+					if in.IsNull() {
+						in.Skip()
+					} else {
+						(v1).UnmarshalEasyJSON(in)
+					}
 					out.Tracks = append(out.Tracks, v1)
 					in.WantComma()
 				}
@@ -71,7 +75,11 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome(in *jlexer.
 				}
 				for !in.IsDelim(']') {
 					var v2 ArtistResponse
-					easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome2(in, &v2)
+					if in.IsNull() {
+						in.Skip()
+					} else {
+						(v2).UnmarshalEasyJSON(in)
+					}
 					out.Artists = append(out.Artists, v2)
 					in.WantComma()
 				}
@@ -94,7 +102,7 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome(in *jlexer.
 				}
 				for !in.IsDelim(']') {
 					var v3 AlbumResponse
-					easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(in, &v3)
+					easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome1(in, &v3)
 					out.Albums = append(out.Albums, v3)
 					in.WantComma()
 				}
@@ -125,7 +133,7 @@ func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome(out *jwrite
 				if v4 > 0 {
 					out.RawByte(',')
 				}
-				easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome1(out, v5)
+				(v5).MarshalEasyJSON(out)
 			}
 			out.RawByte(']')
 		}
@@ -141,7 +149,7 @@ func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome(out *jwrite
 				if v6 > 0 {
 					out.RawByte(',')
 				}
-				easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome2(out, v7)
+				(v7).MarshalEasyJSON(out)
 			}
 			out.RawByte(']')
 		}
@@ -157,7 +165,7 @@ func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome(out *jwrite
 				if v8 > 0 {
 					out.RawByte(',')
 				}
-				easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome3(out, v9)
+				easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome1(out, v9)
 			}
 			out.RawByte(']')
 		}
@@ -188,7 +196,7 @@ func (v *homeResponse) UnmarshalJSON(data []byte) error {
 func (v *homeResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
 	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome(l, v)
 }
-func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(in *jlexer.Lexer, out *AlbumResponse) {
+func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome1(in *jlexer.Lexer, out *AlbumResponse) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -250,16 +258,20 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(in *jlexer
 				in.Delim('[')
 				if out.Artists == nil {
 					if !in.IsDelim(']') {
-						out.Artists = make([]artistRefResponse, 0, 2)
+						out.Artists = make([]ArtistRefResponse, 0, 2)
 					} else {
-						out.Artists = []artistRefResponse{}
+						out.Artists = []ArtistRefResponse{}
 					}
 				} else {
 					out.Artists = (out.Artists)[:0]
 				}
 				for !in.IsDelim(']') {
-					var v10 artistRefResponse
-					easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome4(in, &v10)
+					var v10 ArtistRefResponse
+					if in.IsNull() {
+						in.Skip()
+					} else {
+						(v10).UnmarshalEasyJSON(in)
+					}
 					out.Artists = append(out.Artists, v10)
 					in.WantComma()
 				}
@@ -275,7 +287,7 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(in *jlexer
 		in.Consumed()
 	}
 }
-func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome3(out *jwriter.Writer, in AlbumResponse) {
+func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome1(out *jwriter.Writer, in AlbumResponse) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -318,141 +330,14 @@ func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome3(out *jwrit
 				if v11 > 0 {
 					out.RawByte(',')
 				}
-				easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome4(out, v12)
+				(v12).MarshalEasyJSON(out)
 			}
 			out.RawByte(']')
 		}
 	}
 	out.RawByte('}')
 }
-func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome4(in *jlexer.Lexer, out *artistRefResponse) {
-	isTopLevel := in.IsStart()
-	if in.IsNull() {
-		if isTopLevel {
-			in.Consumed()
-		}
-		in.Skip()
-		return
-	}
-	in.Delim('{')
-	for !in.IsDelim('}') {
-		key := in.UnsafeFieldName(false)
-		in.WantColon()
-		switch key {
-		case "id":
-			if in.IsNull() {
-				in.Skip()
-			} else {
-				out.ID = string(in.String())
-			}
-		case "name":
-			if in.IsNull() {
-				in.Skip()
-			} else {
-				out.Name = string(in.String())
-			}
-		default:
-			in.SkipRecursive()
-		}
-		in.WantComma()
-	}
-	in.Delim('}')
-	if isTopLevel {
-		in.Consumed()
-	}
-}
-func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome4(out *jwriter.Writer, in artistRefResponse) {
-	out.RawByte('{')
-	first := true
-	_ = first
-	{
-		const prefix string = ",\"id\":"
-		out.RawString(prefix[1:])
-		out.String(string(in.ID))
-	}
-	{
-		const prefix string = ",\"name\":"
-		out.RawString(prefix)
-		out.String(string(in.Name))
-	}
-	out.RawByte('}')
-}
-func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome2(in *jlexer.Lexer, out *ArtistResponse) {
-	isTopLevel := in.IsStart()
-	if in.IsNull() {
-		if isTopLevel {
-			in.Consumed()
-		}
-		in.Skip()
-		return
-	}
-	in.Delim('{')
-	for !in.IsDelim('}') {
-		key := in.UnsafeFieldName(false)
-		in.WantColon()
-		switch key {
-		case "id":
-			if in.IsNull() {
-				in.Skip()
-			} else {
-				out.ID = string(in.String())
-			}
-		case "name":
-			if in.IsNull() {
-				in.Skip()
-			} else {
-				out.Name = string(in.String())
-			}
-		case "image_url":
-			if in.IsNull() {
-				in.Skip()
-				out.ImageURL = nil
-			} else {
-				if out.ImageURL == nil {
-					out.ImageURL = new(string)
-				}
-				if in.IsNull() {
-					in.Skip()
-				} else {
-					*out.ImageURL = string(in.String())
-				}
-			}
-		default:
-			in.SkipRecursive()
-		}
-		in.WantComma()
-	}
-	in.Delim('}')
-	if isTopLevel {
-		in.Consumed()
-	}
-}
-func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome2(out *jwriter.Writer, in ArtistResponse) {
-	out.RawByte('{')
-	first := true
-	_ = first
-	{
-		const prefix string = ",\"id\":"
-		out.RawString(prefix[1:])
-		out.String(string(in.ID))
-	}
-	{
-		const prefix string = ",\"name\":"
-		out.RawString(prefix)
-		out.String(string(in.Name))
-	}
-	{
-		const prefix string = ",\"image_url\":"
-		out.RawString(prefix)
-		if in.ImageURL == nil {
-			out.RawString("null")
-		} else {
-			out.String(string(*in.ImageURL))
-		}
-	}
-	out.RawByte('}')
-}
-func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome1(in *jlexer.Lexer, out *TrackResponse) {
+func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome2(in *jlexer.Lexer, out *TrackResponse) {
 	isTopLevel := in.IsStart()
 	if in.IsNull() {
 		if isTopLevel {
@@ -506,16 +391,20 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome1(in *jlexer
 				in.Delim('[')
 				if out.Artists == nil {
 					if !in.IsDelim(']') {
-						out.Artists = make([]artistRefResponse, 0, 2)
+						out.Artists = make([]ArtistRefResponse, 0, 2)
 					} else {
-						out.Artists = []artistRefResponse{}
+						out.Artists = []ArtistRefResponse{}
 					}
 				} else {
 					out.Artists = (out.Artists)[:0]
 				}
 				for !in.IsDelim(']') {
-					var v13 artistRefResponse
-					easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome4(in, &v13)
+					var v13 ArtistRefResponse
+					if in.IsNull() {
+						in.Skip()
+					} else {
+						(v13).UnmarshalEasyJSON(in)
+					}
 					out.Artists = append(out.Artists, v13)
 					in.WantComma()
 				}
@@ -531,7 +420,7 @@ func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome1(in *jlexer
 		in.Consumed()
 	}
 }
-func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome1(out *jwriter.Writer, in TrackResponse) {
+func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome2(out *jwriter.Writer, in TrackResponse) {
 	out.RawByte('{')
 	first := true
 	_ = first
@@ -570,10 +459,209 @@ func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome1(out *jwrit
 				if v14 > 0 {
 					out.RawByte(',')
 				}
-				easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome4(out, v15)
+				(v15).MarshalEasyJSON(out)
 			}
 			out.RawByte(']')
 		}
 	}
 	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v TrackResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome2(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v TrackResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome2(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *TrackResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome2(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *TrackResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome2(l, v)
+}
+func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(in *jlexer.Lexer, out *ArtistResponse) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		if isTopLevel {
+			in.Consumed()
+		}
+		in.Skip()
+		return
+	}
+	in.Delim('{')
+	for !in.IsDelim('}') {
+		key := in.UnsafeFieldName(false)
+		in.WantColon()
+		switch key {
+		case "id":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.ID = string(in.String())
+			}
+		case "name":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.Name = string(in.String())
+			}
+		case "image_url":
+			if in.IsNull() {
+				in.Skip()
+				out.ImageURL = nil
+			} else {
+				if out.ImageURL == nil {
+					out.ImageURL = new(string)
+				}
+				if in.IsNull() {
+					in.Skip()
+				} else {
+					*out.ImageURL = string(in.String())
+				}
+			}
+		default:
+			in.SkipRecursive()
+		}
+		in.WantComma()
+	}
+	in.Delim('}')
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome3(out *jwriter.Writer, in ArtistResponse) {
+	out.RawByte('{')
+	first := true
+	_ = first
+	{
+		const prefix string = ",\"id\":"
+		out.RawString(prefix[1:])
+		out.String(string(in.ID))
+	}
+	{
+		const prefix string = ",\"name\":"
+		out.RawString(prefix)
+		out.String(string(in.Name))
+	}
+	{
+		const prefix string = ",\"image_url\":"
+		out.RawString(prefix)
+		if in.ImageURL == nil {
+			out.RawString("null")
+		} else {
+			out.String(string(*in.ImageURL))
+		}
+	}
+	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v ArtistResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome3(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v ArtistResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome3(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *ArtistResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *ArtistResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome3(l, v)
+}
+func easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome4(in *jlexer.Lexer, out *ArtistRefResponse) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		if isTopLevel {
+			in.Consumed()
+		}
+		in.Skip()
+		return
+	}
+	in.Delim('{')
+	for !in.IsDelim('}') {
+		key := in.UnsafeFieldName(false)
+		in.WantColon()
+		switch key {
+		case "id":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.ID = string(in.String())
+			}
+		case "name":
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				out.Name = string(in.String())
+			}
+		default:
+			in.SkipRecursive()
+		}
+		in.WantComma()
+	}
+	in.Delim('}')
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome4(out *jwriter.Writer, in ArtistRefResponse) {
+	out.RawByte('{')
+	first := true
+	_ = first
+	{
+		const prefix string = ",\"id\":"
+		out.RawString(prefix[1:])
+		out.String(string(in.ID))
+	}
+	{
+		const prefix string = ",\"name\":"
+		out.RawString(prefix)
+		out.String(string(in.Name))
+	}
+	out.RawByte('}')
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v ArtistRefResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome4(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v ArtistRefResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson97346785Encode20262NaVse200InternalDeliveryHandlersHome4(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *ArtistRefResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome4(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *ArtistRefResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson97346785Decode20262NaVse200InternalDeliveryHandlersHome4(l, v)
 }

@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"2026_2_Na_Vse_200/internal/models"
-	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
+	"2026_2_Na_Vse_200/pkg/models"
+	artistusecase "2026_2_Na_Vse_200/artist-microservice/artist"
 )
 
 type pagedArtistStub struct{ limit, offset int }

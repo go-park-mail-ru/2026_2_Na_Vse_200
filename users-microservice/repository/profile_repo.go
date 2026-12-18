@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgxpool"
 
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/usecase/ports"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/pkg/postgres"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
-
-var _ ports.ProfileRepository = (*UserRepo)(nil)
 
 const profileColumns = `id::text, email, display_name, avatar_file_id::text, created_at`
 
@@ -93,4 +92,42 @@ func setAvatar(ctx context.Context, db rowQuerier, id models.UserID, fileID mode
  WHERE id = $1::uuid
  RETURNING ` + profileColumns
 	return scanProfile(db.QueryRow(ctx, query, string(id), string(fileID)))
+}
+
+func isInvalidID(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "22P02"
+}
+
+type rowQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+type UserRepo struct {
+	pool         rowQuerier
+	transactions interface {
+		Begin(context.Context) (pgx.Tx, error)
+	}
+}
+
+func NewUserRepo(pool *pgxpool.Pool) *UserRepo {
+	return &UserRepo{pool: pool, transactions: pool}
+}
+
+func isEmailConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "account_email_uk"
+}
+
+func createMedia(ctx context.Context, db rowQuerier, file models.MediaFile) (models.MediaFile, error) {
+	const query = `
+ INSERT INTO media_file (storage_key, mime_type, byte_size, duration_ms)
+ VALUES ($1, $2, $3, $4)
+ RETURNING id::text, created_at, updated_at`
+	err := db.QueryRow(ctx, query, file.StorageKey, file.MIMEType, file.ByteSize, file.DurationMS).
+		Scan(&file.ID, &file.CreatedAt, &file.UpdatedAt)
+	if err != nil {
+		return models.MediaFile{}, fmt.Errorf("create media file: %w", err)
+	}
+	return file, nil
 }

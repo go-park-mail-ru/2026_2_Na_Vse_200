@@ -10,14 +10,13 @@ import (
 	"github.com/rs/zerolog"
 
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
-	artistusecase "2026_2_Na_Vse_200/internal/usecase/artist"
-	"2026_2_Na_Vse_200/internal/validation"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/validation"
 )
 
 type ArtistUsecase interface {
-	Page(ctx context.Context, id models.ArtistID) (artistusecase.ArtistPage, error)
-	PageAt(ctx context.Context, id models.ArtistID, limit, offset int) (artistusecase.ArtistPage, error)
+	Page(ctx context.Context, id models.ArtistID) (models.ArtistPage, error)
+	PageAt(ctx context.Context, id models.ArtistID, limit, offset int) (models.ArtistPage, error)
 }
 
 type ArtistHandler struct {
@@ -35,7 +34,7 @@ func (h *ArtistHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var page artistusecase.ArtistPage
+	var page models.ArtistPage
 	if r.URL.Query().Has("limit") || r.URL.Query().Has("offset") {
 		limit, offset := validation.DefaultPageLimit, 0
 		if raw := r.URL.Query().Get("limit"); raw != "" {
