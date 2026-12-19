@@ -1,6 +1,6 @@
 # Выкладка 2une
 
-HTTP API, Auth, Artist и Users запускаются через systemd. Бинарники лежат в `/var/opt/music`, PostgreSQL работает на хосте, а Caddy принимает запросы на `80` и `443`. GitHub Actions собирает бинарники для Linux x86_64 и передаёт их на сервер по SSH.
+HTTP API, Auth, Artist и Users запускаются через systemd. Бинарники лежат в `/var/opt/music`, PostgreSQL работает на хосте, а Nginx принимает запросы на `80` и `443`. GitHub Actions собирает бинарники для Linux x86_64 и передаёт их на сервер по SSH.
 
 ## Первый запуск
 
@@ -21,18 +21,36 @@ HTTP API, Auth, Artist и Users запускаются через systemd. Би�
 
 ## Прокси
 
-Nginx читает существующую сборку из `/var/www/navse200` и передаёт `/api/` и `/health` в Go на `127.0.0.1:8080`. [Конфиг](nginx/2une.conf) · [Compose](nginx/compose.yaml).
+Nginx раздаёт сборку из `/var/www/navse200` и передаёт `/api/`, `/admin` и `/health` в Go на `127.0.0.1:8080`. На порту 443 включён HTTP/2. [Конфиг](nginx/2une.conf) · [Compose](nginx/compose.yaml).
 
-Скопировать оба файла в один каталог на сервере и проверить Nginx через `127.0.0.1:8088`.
+Для `2une.duckdns.org` настроена A-запись на `161.104.107.92`. Сертификат получен через Certbot с помощью webroot `/var/www/navse200`. На работающем стенде этот каталог должен быть доступен по `/.well-known/acme-challenge/`.
 
 ```bash
-sudo docker compose run --rm --no-deps nginx nginx -t
-sudo docker compose up -d
-curl -fsSI http://127.0.0.1:8088/
-curl -fsS http://127.0.0.1:8088/health
-curl -fsS -D - -o /dev/null http://127.0.0.1:8088/api/v1/home
+sudo certbot certonly --webroot -w /var/www/navse200 -d 2une.duckdns.org
 ```
 
-После проверки запустить на сервере [switch-caddy.sh](nginx/switch-caddy.sh) через `sudo bash`. Он сохраняет резервную копию `Caddyfile`, проверяет новый конфиг и направляет через Nginx фронт и `/api/`. Caddy продолжает обслуживать HTTPS, а `/admin` и `/admin/*` по-прежнему идут прямо в Go. После перечитывания проверить снаружи главную, HTTPS с HTTP/2 и JSON на `/api/v1/home`.
+Разместить `2une.conf`, `compose.yaml` и `reload-cert.sh` из `deploy/nginx/` в `/opt/navse200/nginx` на сервере. Проверить конфигурацию перед переключением.
 
-Для `2une.duckdns.org` настроена A-запись с IP `161.104.107.92`. Чтобы включить имя на сервере, запустить [enable-site-name.sh](nginx/enable-site-name.sh) через `sudo bash`. Caddy запросит сертификат для имени, а маршруты останутся такими же, как при доступе по IP. После выпуска сертификата проверить `https://2une.duckdns.org/` и `https://2une.duckdns.org/api/v1/home`.
+```bash
+cd /opt/navse200/nginx
+sudo docker compose run --rm --no-deps nginx nginx -t
+```
+
+При переходе со старого стенда остановить Caddy, запустить новый Nginx и проверить публичные адреса. Старую конфигурацию из `~/navse200-nginx` можно использовать для возврата к предыдущему прокси, запустив её и Caddy после остановки нового Nginx.
+
+```bash
+sudo systemctl stop caddy
+sudo docker compose up -d --force-recreate nginx
+curl -fsSI --http2 https://2une.duckdns.org/
+curl -fsS https://2une.duckdns.org/health
+curl -fsS -D - -o /dev/null https://2une.duckdns.org/api/v1/home
+```
+
+После проверки отключить автозапуск Caddy и установить обработчик обновления сертификата.
+
+```bash
+sudo systemctl disable caddy
+sudo install -o root -g root -m 0755 reload-cert.sh /etc/letsencrypt/renewal-hooks/deploy/2une-nginx
+sudo systemctl enable --now certbot.timer
+sudo certbot renew --dry-run
+```
