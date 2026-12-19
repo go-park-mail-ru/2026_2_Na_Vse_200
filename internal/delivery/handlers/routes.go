@@ -9,6 +9,7 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/favorites"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/health"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
+	"2026_2_Na_Vse_200/internal/delivery/handlers/listening"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/media"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/music"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
@@ -26,6 +27,7 @@ type Deps struct {
 	Favorites          favorites.Usecase
 	Auth               auth.Usecase
 	Catalog            home.CatalogUsecase
+	Listening          listening.Usecase
 	Profile            profile.ProfileService
 	Account            profile.AccountUsecase
 	Artist             artist.ArtistUsecase
@@ -41,6 +43,7 @@ type API struct {
 	auth           auth.Usecase
 	authH          *auth.Handler
 	home           *home.Handler
+	listening      *listening.Handler
 	profile        *profile.ProfileHandler
 	account        *profile.AccountHandler
 	accountEnabled bool
@@ -67,6 +70,9 @@ func New(cfg *config.Config, deps *Deps) *API {
 	}
 	if deps.Favorites != nil {
 		api.favorites = favorites.NewFavoritesHandler(deps.Favorites)
+	}
+	if deps.Listening != nil {
+		api.listening = listening.New(deps.Listening)
 	}
 	return api
 }
@@ -107,6 +113,11 @@ func (a *API) Routes() *http.ServeMux {
 		mux.Handle("GET /api/v1/favorites", authUser(http.HandlerFunc(a.favorites.List)))
 		mux.Handle("PUT /api/v1/tracks/{id}/favorite", authUser(http.HandlerFunc(a.favorites.Set)))
 		mux.Handle("DELETE /api/v1/tracks/{id}/favorite", authUser(http.HandlerFunc(a.favorites.Set)))
+	}
+	if a.auth != nil && a.listening != nil {
+		authUser := middleware.WithAuth(sessionCookieName, a.auth.SessionByID)
+		mux.Handle("POST /api/v1/listening/events", authUser(http.HandlerFunc(a.listening.Record)))
+		mux.Handle("GET /api/v1/users/me/music-profile", authUser(http.HandlerFunc(a.listening.Profile)))
 	}
 	if a.artist != nil {
 		mux.HandleFunc("GET /api/v1/artists/{id}", a.artist.Get)

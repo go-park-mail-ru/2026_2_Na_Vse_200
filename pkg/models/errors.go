@@ -7,6 +7,7 @@ var (
 	ErrMediaFileNotFound = errors.New("media file not found")
 	ErrArtistNotFound    = errors.New("artist not found")
 	ErrTrackNotFound     = errors.New("track not found")
+	ErrListeningConflict = errors.New("listening event conflict")
 	ErrUserNotFound      = errors.New("user not found")
 	ErrEmailTaken        = errors.New("email already taken")
 	ErrSessionNotFound   = errors.New("session not found")

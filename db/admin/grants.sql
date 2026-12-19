@@ -32,7 +32,8 @@ GRANT UPDATE (updated_at) ON TABLE public.media_file TO music_api;
 
 -- При удалении аккаунта треки переходят служебному аккаунту, история удаляется.
 GRANT UPDATE (uploader_id) ON TABLE public.track TO music_api;
-GRANT SELECT (account_id), DELETE ON TABLE public.listening_event TO music_api;
+GRANT SELECT, INSERT, DELETE ON TABLE public.listening_event TO music_api;
+GRANT UPDATE (listened_ms) ON TABLE public.listening_event TO music_api;
 
 GRANT SELECT, INSERT, DELETE ON TABLE public.auth_session TO music_auth;
 GRANT SELECT (id, credential_version) ON TABLE public.account TO music_auth;

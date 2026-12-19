@@ -105,10 +105,11 @@ type PlaylistItem struct {
 }
 
 type ListeningEvent struct {
-	ID        ListeningEventID
-	AccountID UserID
-	TrackID   TrackID
-	StartedAt time.Time
+	ID         ListeningEventID
+	AccountID  UserID
+	TrackID    TrackID
+	StartedAt  time.Time
+	ListenedMS int64
 }
 
 type Chart struct {
