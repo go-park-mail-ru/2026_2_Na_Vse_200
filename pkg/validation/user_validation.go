@@ -47,7 +47,9 @@ func Signup(in SignupInput) SignupResult {
 		Fields:      make(map[string]string),
 	}
 
-	if err := checkEmail(result.Email); err != nil {
+	if !utf8.ValidString(in.Email) {
+		result.Fields["email"] = ErrEmailInvalid.Error()
+	} else if err := checkEmail(result.Email); err != nil {
 		result.Fields["email"] = err.Error()
 	}
 
@@ -81,7 +83,9 @@ func ProfileUpdate(in ProfileUpdateInput) ProfileUpdateResult {
 		DisplayName: strings.TrimSpace(in.DisplayName),
 		Fields:      make(map[string]string),
 	}
-	if err := checkEmail(result.Email); err != nil {
+	if !utf8.ValidString(in.Email) {
+		result.Fields["email"] = ErrEmailInvalid.Error()
+	} else if err := checkEmail(result.Email); err != nil {
 		result.Fields["email"] = err.Error()
 	}
 	if err := checkDisplayName(result.DisplayName); err != nil {
@@ -138,7 +142,7 @@ func checkEmail(email string) error {
 		return ErrEmailRequired
 	}
 
-	if len(email) < _emailMinLen || len(email) > _emailMaxLen {
+	if !utf8.ValidString(email) || strings.ContainsRune(email, 0) || len(email) < _emailMinLen || len(email) > _emailMaxLen {
 		return ErrEmailInvalid
 	}
 
@@ -196,6 +200,9 @@ func checkPassword(password string) error {
 func checkDisplayName(name string) error {
 	if name == "" {
 		return ErrDisplayNameRequired
+	}
+	if !utf8.ValidString(name) || strings.ContainsRune(name, 0) {
+		return ErrDisplayNameInvalid
 	}
 
 	length := utf8.RuneCountInString(name)

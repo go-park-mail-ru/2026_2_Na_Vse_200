@@ -49,6 +49,8 @@ func TestSignupEmail(t *testing.T) {
 		{name: "точка в начале домена", email: "andrey@.com", valid: false},
 		{name: "пробел внутри", email: "and rey@example.com", valid: false},
 		{name: "слишком длинный", email: strings.Repeat("a", 250) + "@example.com", valid: false},
+		{name: "невалидный UTF-8", email: "a\xffb@example.com", valid: false},
+		{name: "NUL", email: "a\x00b@example.com", valid: false},
 	}
 
 	for _, tt := range tests {
@@ -124,6 +126,8 @@ func TestSignupDisplayName(t *testing.T) {
 		{name: "только пробелы", displayName: "   ", valid: false},
 		{name: "один символ", displayName: "Я", valid: false},
 		{name: "51 символ", displayName: strings.Repeat("я", 51), valid: false},
+		{name: "невалидный UTF-8", displayName: "a\xffb", valid: false},
+		{name: "NUL", displayName: "a\x00b", valid: false},
 	}
 
 	for _, tt := range tests {
@@ -227,5 +231,18 @@ func TestCheckReturnsNamedErrors(t *testing.T) {
 
 	if err := checkDisplayName("А"); !errors.Is(err, ErrDisplayNameLength) {
 		t.Errorf("checkDisplayName: ошибка = %v, ожидалась ErrDisplayNameLength", err)
+	}
+	if err := checkEmail("a\xffb@example.com"); !errors.Is(err, ErrEmailInvalid) {
+		t.Errorf("checkEmail: ошибка = %v, ожидалась ErrEmailInvalid", err)
+	}
+	if err := checkDisplayName("a\xffb"); !errors.Is(err, ErrDisplayNameInvalid) {
+		t.Errorf("checkDisplayName: ошибка = %v, ожидалась ErrDisplayNameInvalid", err)
+	}
+}
+
+func TestProfileUpdateInvalidUTF8(t *testing.T) {
+	result := ProfileUpdate(ProfileUpdateInput{Email: "a\xffb@example.com", DisplayName: "a\xffb"})
+	if result.Fields["email"] != ErrEmailInvalid.Error() || result.Fields["display_name"] != ErrDisplayNameInvalid.Error() {
+		t.Fatalf("ожидались ошибки email и display_name, получено %v", result.Fields)
 	}
 }

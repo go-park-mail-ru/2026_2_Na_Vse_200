@@ -180,6 +180,23 @@ func TestProfileUpdate(t *testing.T) {
 	}
 }
 
+func TestProfileUpdateRejectsInvalidUTF8(t *testing.T) {
+	for _, body := range []string{
+		"{\"email\":\"andrey@example.com\",\"display_name\":\"a\xffb\"}",
+		"{\"email\":\"a\xffb@example.com\",\"display_name\":\"Андрей\"}",
+	} {
+		handler, cookie, user, _ := newProfileFixture(t)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/users/"+user.ID, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || decodeError(t, w).Error.Code != models.CodeValidationFailed {
+			t.Fatalf("статус = %d, тело: %s", w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestProfileUploadAvatar(t *testing.T) {
 	handler, cookie, user, _ := newProfileFixture(t)
 

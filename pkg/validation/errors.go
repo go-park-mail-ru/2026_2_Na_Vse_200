@@ -16,6 +16,7 @@ var (
 	ErrPasswordSimple   = errors.New("Пароль должен содержать хотя бы одну букву и одну цифру")
 
 	ErrDisplayNameRequired = errors.New("Укажите имя")
+	ErrDisplayNameInvalid  = errors.New("Имя содержит некорректные символы")
 	ErrDisplayNameLength   = fmt.Errorf("Имя должно содержать от %d до %d символов",
 		_displayNameMinLen, _displayNameMaxLen)
 )

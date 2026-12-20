@@ -244,8 +244,11 @@ func readPlaylistImport(
 	if err := tx.QueryRow(ctx, `
 		SELECT playlist_id::text, skipped_track_ids FROM playlist_import
 		WHERE owner_id = $1::uuid AND legacy_id = $2`, string(owner), legacyID).
-		Scan(&canonical, &result.SkippedTrackIDs); errors.Is(err, pgx.ErrNoRows) && lock == _playlistRead {
-		return result, models.ErrPlaylistNotFound
+		Scan(&canonical, &result.SkippedTrackIDs); errors.Is(err, pgx.ErrNoRows) {
+		if lock == _playlistRead {
+			return result, models.ErrPlaylistNotFound
+		}
+		return result, models.ErrPlaylistImportDeleted
 	} else if err != nil {
 		return result, fmt.Errorf("read playlist import: %w", err)
 	}
@@ -419,6 +422,11 @@ func deletePlaylistCover(ctx context.Context, tx pgx.Tx, cover *models.MediaFile
 
 // Cover returns the cover metadata when the playlist belongs to the given owner.
 func (r *PlaylistRepo) Cover(ctx context.Context, owner models.UserID, id, fileID string) (models.MediaFile, error) {
+	parsed, err := uuid.Parse(fileID)
+	if err != nil {
+		return models.MediaFile{}, models.ErrPlaylistNotFound
+	}
+	fileID = parsed.String()
 	ctx = postgres.WithDBOperation(ctx, "playlist.cover")
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"slices"
 	"uuid"
 
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
@@ -208,6 +209,10 @@ func (h *Handler) addTracks(w http.ResponseWriter, r *http.Request, owner models
 		writeError(r.Context(), w, requestError{message: "Передайте список track_ids."})
 		return
 	}
+	if slices.Contains(input.IDs, "") {
+		writeError(r.Context(), w, requestError{message: "Некорректный список track_ids."})
+		return
+	}
 	h.changeTracks(w, r, owner, models.PlaylistTrackChange{Add: input.IDs})
 }
 
@@ -235,7 +240,12 @@ func (h *Handler) changeTracks(
 }
 
 func (h *Handler) cover(w http.ResponseWriter, r *http.Request, owner models.UserID) {
-	file, err := h.playlists.Cover(r.Context(), owner, r.PathValue("id"), r.PathValue("fileId"))
+	fileID, err := uuid.Parse(r.PathValue("fileId"))
+	if err != nil {
+		writeError(r.Context(), w, models.ErrPlaylistNotFound)
+		return
+	}
+	file, err := h.playlists.Cover(r.Context(), owner, r.PathValue("id"), fileID.String())
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -284,7 +294,7 @@ func parseMultipartForm(r *http.Request) (playlistusecase.ImportInput, error) {
 	form.LegacyID = r.FormValue("legacy_id")
 	form.SourceAccountID = r.FormValue("source_account_id")
 	if raw := r.FormValue("track_ids"); raw != "" {
-		if err := easyjson.Unmarshal([]byte(raw), (*trackIDs)(&form.TrackIDs)); err != nil {
+		if err := easyjson.Unmarshal([]byte(raw), (*trackIDs)(&form.TrackIDs)); err != nil || slices.Contains(form.TrackIDs, "") {
 			return form, requestError{message: "Некорректный список track_ids."}
 		}
 	}

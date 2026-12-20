@@ -51,9 +51,10 @@ func (r *ListeningRepo) Record(ctx context.Context, event models.ListeningEvent)
 
 const listeningEventsQuery = `
 	WITH events AS (
-		SELECT track_id, started_at, listened_ms FROM listening_event
-		WHERE account_id = $1::uuid AND started_at >= $2 AND started_at < $3
-		  AND listened_ms >= 30000
+		SELECT e.track_id, e.started_at, e.listened_ms FROM listening_event e
+		JOIN track t ON t.id = e.track_id AND t.status = 'published'
+		WHERE e.account_id = $1::uuid AND e.started_at >= $2 AND e.started_at < $3
+		  AND e.listened_ms >= 30000
 	)`
 
 func (r *ListeningRepo) Stats(ctx context.Context, userID models.UserID, from, to time.Time, timezone string) (models.ListeningStats, error) {

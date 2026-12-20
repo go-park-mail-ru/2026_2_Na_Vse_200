@@ -116,6 +116,25 @@ func TestListeningRepository(t *testing.T) {
 	if err != nil || otherStats.PlayCount != 1 || otherStats.ListeningMS != 30000 {
 		t.Fatalf("other user: %+v, %v", otherStats, err)
 	}
+	if _, err := pool.Exec(ctx, `UPDATE track SET status = 'unpublished' WHERE id = $1`, first); err != nil {
+		t.Fatal(err)
+	}
+	stats, err = repo.Stats(ctx, owner.ID, from, to, "Europe/Moscow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.PlayCount != 1 || stats.ListeningMS != 30000 || stats.UniqueTracks != 1 || stats.UniqueArtists != 1 {
+		t.Fatalf("summary after unpublishing: %+v", stats)
+	}
+	if len(stats.TopTracks) != 1 || stats.TopTracks[0].Track.ID != second || stats.TopTracks[0].PlayCount != 1 {
+		t.Fatalf("top tracks after unpublishing: %+v", stats.TopTracks)
+	}
+	if len(stats.TopArtists) != 1 || string(stats.TopArtists[0].Artist.ID) != artistA || stats.TopArtists[0].PlayCount != 1 {
+		t.Fatalf("top artists after unpublishing: %+v", stats.TopArtists)
+	}
+	if len(stats.TimeGroups) != 1 || stats.TimeGroups[0].ListeningMS != 30000 {
+		t.Fatalf("time groups after unpublishing: %+v", stats.TimeGroups)
+	}
 	if err := postgres.NewUserRepo(pool).DeleteAccount(ctx, owner.ID, owner.PasswordHash); err != nil {
 		t.Fatal(err)
 	}

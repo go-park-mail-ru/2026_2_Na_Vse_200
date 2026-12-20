@@ -57,6 +57,12 @@ func TestControlRejectsBeforeQueueWrite(t *testing.T) {
 			want:  partyroom.ErrBusy,
 		},
 		{
+			name:  "unknown action fails before lease check",
+			actor: "host",
+			input: partyroom.Control{Action: "unknown", Lease: "another-lease"},
+			want:  partyroom.ErrControl,
+		},
+		{
 			name:  "non-host playback command",
 			actor: "guest",
 			input: partyroom.Control{Action: "next", Lease: "current-lease"},

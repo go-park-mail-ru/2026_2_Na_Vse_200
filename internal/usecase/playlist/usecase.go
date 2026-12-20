@@ -86,6 +86,11 @@ func (u *Usecase) Cover(ctx context.Context, owner models.UserID, id, fileID str
 }
 
 func (u *Usecase) ChangeTracks(ctx context.Context, owner models.UserID, id string, change models.PlaylistTrackChange) (models.PlaylistPage, error) {
+	for _, trackID := range change.Add {
+		if trackID == "" || !utf8.ValidString(trackID) || strings.ContainsRune(trackID, 0) {
+			return models.PlaylistPage{}, ValidationError{Message: "Некорректный список track_ids."}
+		}
+	}
 	return u.repo.ChangeTracks(ctx, owner, id, change)
 }
 
@@ -105,11 +110,20 @@ func (u *Usecase) Import(ctx context.Context, owner models.UserID, input ImportI
 		return models.PlaylistImportResult{}, err
 	}
 	id := input.LegacyID
-	if id == "" || id == "." || id == ".." || len(id) > 128 || strings.ContainsAny(id, "/\\\x00") || input.TrackIDs == nil {
+	if id == "" || id == "." || id == ".." || len(id) > 128 || !utf8.ValidString(id) || strings.ContainsAny(id, "/\\\x00") || input.TrackIDs == nil {
 		return models.PlaylistImportResult{}, ValidationError{Message: "Некорректные данные для импорта плейлиста."}
 	}
+	for _, trackID := range input.TrackIDs {
+		if trackID == "" || !utf8.ValidString(trackID) || strings.ContainsRune(trackID, 0) {
+			return models.PlaylistImportResult{}, ValidationError{Message: "Некорректный список track_ids."}
+		}
+	}
 	if input.SourceAccountID != "" && input.SourceAccountID != string(owner) {
-		return models.PlaylistImportResult{}, ErrImportAccountChanged
+		sourceID, sourceErr := uuid.Parse(input.SourceAccountID)
+		ownerID, ownerErr := uuid.Parse(string(owner))
+		if sourceErr != nil || ownerErr != nil || sourceID != ownerID {
+			return models.PlaylistImportResult{}, ErrImportAccountChanged
+		}
 	}
 	if len(input.Playlist.Cover) > 0 {
 		result, err := u.repo.FindImport(ctx, owner, id)
@@ -130,7 +144,7 @@ func validateDetails(input models.PlaylistInput) (WriteInput, error) {
 		return WriteInput{}, ValidationError{Message: "Введите название от 1 до 100 символов."}
 	case utf8.RuneCountInString(description) > 500:
 		return WriteInput{}, ValidationError{Message: "Описание должно быть не длиннее 500 символов."}
-	case strings.ContainsRune(name, 0) || strings.ContainsRune(description, 0):
+	case !utf8.ValidString(name) || !utf8.ValidString(description) || strings.ContainsRune(name, 0) || strings.ContainsRune(description, 0):
 		return WriteInput{}, ValidationError{Message: "Некорректные символы в полях плейлиста."}
 	}
 	return WriteInput{Name: name, Description: description}, nil

@@ -41,6 +41,11 @@ func (u *Usecase) RemoveOwn(ctx context.Context, id string, member models.UserID
 }
 
 func (u *Usecase) Control(ctx context.Context, id string, owner models.UserID, input Control) (Snapshot, error) {
+	switch input.Action {
+	case "heartbeat", "reorder", "remove", "playback", "previous", "next":
+	default:
+		return Snapshot{}, ErrControl
+	}
 	return u.mutate(ctx, id, Actor{Account: owner, Host: owner != ""}, input.Lease, func(tx ports.PartyRoomWriter, room roommodel.RoomState, _ string) error {
 		switch input.Action {
 		case "heartbeat":

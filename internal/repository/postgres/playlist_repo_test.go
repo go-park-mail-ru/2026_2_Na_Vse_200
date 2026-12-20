@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
@@ -214,6 +215,29 @@ func TestPlaylistImport(t *testing.T) {
 			t.Errorf("пропущенные треки из записи импорта: %v", result.SkippedTrackIDs)
 		}
 	})
+	t.Run("duplicate import deleted concurrently", func(t *testing.T) {
+		repo, mock := newPlaylistRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectExec("INSERT INTO playlist_import").WithArgs(owner, "legacy-7").
+			WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectQuery("SELECT playlist_id::text, skipped_track_ids").WithArgs(owner, "legacy-7").
+			WillReturnRows(sqlmock.NewRows([]string{"playlist_id", "skipped_track_ids"}))
+		mock.ExpectRollback()
+
+		if _, err := repo.Write(t.Context(), models.UserID(owner), input); !errors.Is(err, models.ErrPlaylistImportDeleted) {
+			t.Fatalf("ожидалась ErrPlaylistImportDeleted, получено %v", err)
+		}
+	})
+	t.Run("import not found", func(t *testing.T) {
+		repo, mock := newPlaylistRepo(t)
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT playlist_id::text, skipped_track_ids").WithArgs(owner, "legacy-7").
+			WillReturnRows(sqlmock.NewRows([]string{"playlist_id", "skipped_track_ids"}))
+		mock.ExpectRollback()
+		if _, err := repo.FindImport(t.Context(), models.UserID(owner), input.LegacyID); !errors.Is(err, models.ErrPlaylistNotFound) {
+			t.Fatalf("ожидалась ErrPlaylistNotFound, получено %v", err)
+		}
+	})
 }
 
 // TestPlaylistChangeTracks проверяет добавление и удаление треков из плейлиста.
@@ -321,32 +345,41 @@ func TestPlaylistDelete(t *testing.T) {
 func TestPlaylistCover(t *testing.T) {
 	owner := "11111111-1111-4111-8111-111111111111"
 	id := "22222222-2222-4222-8222-222222222222"
+	coverID := "abcdef01-2345-4678-9abc-def012345678"
 
-	t.Run("own cover", func(t *testing.T) {
-		repo, mock := newPlaylistRepo(t)
-		mock.ExpectBegin()
-		mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
-			WillReturnRows(playlistRow("c1"))
-		mock.ExpectQuery("SELECT id::text, storage_key, mime_type").WithArgs("c1").WillReturnRows(mediaRow())
-		mock.ExpectRollback()
+	for _, fileID := range []string{coverID, strings.ToUpper(coverID), "{" + coverID + "}", strings.ReplaceAll(coverID, "-", "")} {
+		t.Run("own cover/"+fileID, func(t *testing.T) {
+			repo, mock := newPlaylistRepo(t)
+			mock.ExpectBegin()
+			mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
+				WillReturnRows(playlistRow(coverID))
+			mock.ExpectQuery("SELECT id::text, storage_key, mime_type").WithArgs(coverID).WillReturnRows(mediaRow())
+			mock.ExpectRollback()
 
-		file, err := repo.Cover(context.Background(), models.UserID(owner), id, "c1")
-		if err != nil {
-			t.Fatalf("Cover: %v", err)
-		}
-		if file.StorageKey != "audio/t1.wav" {
-			t.Errorf("файл: %+v", file)
-		}
-	})
+			file, err := repo.Cover(context.Background(), models.UserID(owner), id, fileID)
+			if err != nil {
+				t.Fatalf("Cover: %v", err)
+			}
+			if file.StorageKey != "audio/t1.wav" {
+				t.Errorf("файл: %+v", file)
+			}
+		})
+	}
 
 	t.Run("foreign file id", func(t *testing.T) {
 		repo, mock := newPlaylistRepo(t)
 		mock.ExpectBegin()
 		mock.ExpectQuery("FROM playlist p WHERE p.owner_id").WithArgs(owner, id, id).
-			WillReturnRows(playlistRow("c1"))
+			WillReturnRows(playlistRow(coverID))
 		mock.ExpectRollback()
 
-		if _, err := repo.Cover(context.Background(), models.UserID(owner), id, "other"); !errors.Is(err, models.ErrPlaylistNotFound) {
+		if _, err := repo.Cover(context.Background(), models.UserID(owner), id, "33333333-3333-4333-8333-333333333333"); !errors.Is(err, models.ErrPlaylistNotFound) {
+			t.Errorf("ожидалась ErrPlaylistNotFound, получено %v", err)
+		}
+	})
+	t.Run("invalid file id", func(t *testing.T) {
+		repo, _ := newPlaylistRepo(t)
+		if _, err := repo.Cover(t.Context(), models.UserID(owner), id, "invalid"); !errors.Is(err, models.ErrPlaylistNotFound) {
 			t.Errorf("ожидалась ErrPlaylistNotFound, получено %v", err)
 		}
 	})
