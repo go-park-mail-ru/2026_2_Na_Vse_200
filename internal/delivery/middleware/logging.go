@@ -30,7 +30,7 @@ func WithLogging(logger zerolog.Logger, handledBy string) Middleware {
 
 			requestLogger.WithLevel(accessLogLevel(sw.status)).
 				Str("method", r.Method).
-				Str("url", r.URL.Path).
+				Str("url", logPath(r.URL.Path)).
 				Str("route", r.Pattern).
 				Str("host", r.Host).
 				Str("remote_addr", r.RemoteAddr).

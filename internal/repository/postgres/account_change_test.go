@@ -8,7 +8,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 const lockHashQuery = "SELECT password_hash FROM account WHERE id=\\$1::uuid FOR UPDATE"

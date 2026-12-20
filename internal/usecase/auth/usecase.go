@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/rs/zerolog"
+	"2026_2_Na_Vse_200/pkg/events"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports"
-	"2026_2_Na_Vse_200/internal/validation"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/validation"
 )
 
 var (
@@ -48,6 +48,7 @@ type Sessions interface {
 
 // Usecase выполняет сценарии авторизации через переданные зависимости.
 type Usecase struct {
+	events   events.EventSink
 	users    ports.UserRepository
 	sessions Sessions
 	hasher   ports.PasswordHasher
@@ -62,94 +63,94 @@ func NewAuthUsecase(
 }
 
 func (u *Usecase) signIn(ctx context.Context, user models.User) (Result, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "auth.sign_in").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "auth.sign_in"})
 	session, err := u.sessions.CreateSession(ctx, user.ID, user.CredentialVersion)
 	if errors.Is(err, ErrInvalidCredentials) {
-		log.Info().Str("user_id", string(user.ID)).Msg("auth.signIn: учётные данные изменились")
+		u.events.Record(ctx, "auth.signIn: учётные данные изменились", nil, map[string]any{"user_id": string(user.ID)})
 		return Result{}, ErrInvalidCredentials
 	}
 	if err != nil {
-		log.Error().Err(err).Str("user_id", string(user.ID)).Msg("auth.signIn: создание сессии")
+		u.events.Record(ctx, "auth.signIn: создание сессии", err, map[string]any{"user_id": string(user.ID)})
 		return Result{}, fmt.Errorf("create session: %w", err)
 	}
-	log.Info().Str("user_id", string(user.ID)).Msg("auth.signIn: сессия создана")
+	u.events.Record(ctx, "auth.signIn: сессия создана", nil, map[string]any{"user_id": string(user.ID)})
 	return Result{User: user, Session: session}, nil
 }
 
 func (u *Usecase) Signup(ctx context.Context, in SignupInput) (Result, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "auth.signup").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "auth.signup"})
 
 	form := validation.Signup(validation.SignupInput(in))
 	if !form.Valid() {
-		log.Info().Msg("auth.Signup: ошибка валидации")
+		u.events.Record(ctx, "auth.Signup: ошибка валидации", nil, nil)
 		return Result{}, &ValidationError{Fields: form.Fields}
 	}
 	hash, err := u.hasher.Hash(form.Password)
 	if err != nil {
-		log.Error().Err(err).Msg("auth.Signup: хеш пароля")
+		u.events.Record(ctx, "auth.Signup: хеш пароля", err, nil)
 		return Result{}, fmt.Errorf("hash password: %w", err)
 	}
 	user, err := u.users.Create(ctx, models.User{Email: form.Email, DisplayName: form.DisplayName, PasswordHash: hash})
 	if err != nil {
-		log.Error().Err(err).Msg("auth.Signup: создание пользователя")
+		u.events.Record(ctx, "auth.Signup: создание пользователя", err, nil)
 		return Result{}, fmt.Errorf("create user: %w", err)
 	}
-	log.Info().Str("user_id", string(user.ID)).Msg("auth.Signup: пользователь создан")
+	u.events.Record(ctx, "auth.Signup: пользователь создан", nil, map[string]any{"user_id": string(user.ID)})
 	return u.signIn(ctx, user)
 }
 
 func (u *Usecase) Login(ctx context.Context, in LoginInput) (Result, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "auth.login").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "auth.login"})
 
 	form := validation.Login(validation.LoginInput(in))
 	if !form.Valid() {
-		log.Info().Msg("auth.Login: ошибка валидации")
+		u.events.Record(ctx, "auth.Login: ошибка валидации", nil, nil)
 		return Result{}, &ValidationError{Fields: form.Fields}
 	}
 	user, err := u.users.GetByEmail(ctx, form.Email)
 	if errors.Is(err, models.ErrUserNotFound) {
-		log.Info().Msg("auth.Login: пользователь не найден")
+		u.events.Record(ctx, "auth.Login: пользователь не найден", nil, nil)
 		return Result{}, ErrInvalidCredentials
 	}
 	if err != nil {
-		log.Error().Err(err).Msg("auth.Login: чтение пользователя")
+		u.events.Record(ctx, "auth.Login: чтение пользователя", err, nil)
 		return Result{}, fmt.Errorf("find user: %w", err)
 	}
-	log.Info().Str("user_id", string(user.ID)).Msg("auth.Login: пользователь найден")
+	u.events.Record(ctx, "auth.Login: пользователь найден", nil, map[string]any{"user_id": string(user.ID)})
 
 	matched, err := u.hasher.Verify(form.Password, user.PasswordHash)
 	if err != nil {
-		log.Error().Err(err).Str("user_id", string(user.ID)).Msg("auth.Login: проверка пароля")
+		u.events.Record(ctx, "auth.Login: проверка пароля", err, map[string]any{"user_id": string(user.ID)})
 		return Result{}, fmt.Errorf("verify password: %w", err)
 	}
 	if !matched {
-		log.Info().Str("user_id", string(user.ID)).Msg("auth.Login: неверный пароль")
+		u.events.Record(ctx, "auth.Login: неверный пароль", nil, map[string]any{"user_id": string(user.ID)})
 		return Result{}, ErrInvalidCredentials
 	}
 	return u.signIn(ctx, user)
 }
 
 func (u *Usecase) SessionByID(ctx context.Context, id models.SessionID) (models.Session, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "auth.session_by_id").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "auth.session_by_id"})
 	session, err := u.sessions.GetSession(ctx, id)
 	if errors.Is(err, models.ErrSessionNotFound) || errors.Is(err, models.ErrSessionExpired) {
-		log.Info().Err(err).Msg("auth.SessionByID: сессия недоступна")
+		u.events.Record(ctx, "auth.SessionByID: сессия недоступна", nil, nil)
 		return models.Session{}, err
 	}
 	if err != nil {
-		log.Error().Err(err).Msg("auth.SessionByID: чтение сессии")
+		u.events.Record(ctx, "auth.SessionByID: чтение сессии", err, nil)
 		return models.Session{}, fmt.Errorf("read session: %w", err)
 	}
 	return session, nil
 }
 
 func (u *Usecase) Me(ctx context.Context, id models.SessionID) (models.User, error) {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "auth.me").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "auth.me"})
 
 	session, err := u.SessionByID(ctx, id)
 	if errors.Is(err, models.ErrSessionNotFound) || errors.Is(err, models.ErrSessionExpired) {
@@ -160,27 +161,33 @@ func (u *Usecase) Me(ctx context.Context, id models.SessionID) (models.User, err
 	}
 	user, err := u.users.GetByID(ctx, session.UserID)
 	if errors.Is(err, models.ErrUserNotFound) {
-		log.Info().Str("user_id", string(session.UserID)).Msg("auth.Me: пользователь не найден")
+		u.events.Record(ctx, "auth.Me: пользователь не найден", nil, map[string]any{"user_id": string(session.UserID)})
 		return models.User{}, ErrUnauthorized
 	}
 	if err != nil {
-		log.Error().Err(err).Str("user_id", string(session.UserID)).Msg("auth.Me: чтение пользователя")
+		u.events.Record(ctx, "auth.Me: чтение пользователя", err, map[string]any{"user_id": string(session.UserID)})
 		return models.User{}, fmt.Errorf("find user: %w", err)
 	}
-	log.Info().Str("user_id", string(user.ID)).Msg("auth.Me: успех")
+	u.events.Record(ctx, "auth.Me: успех", nil, map[string]any{"user_id": string(user.ID)})
 	return user, nil
 }
 
 func (u *Usecase) Logout(ctx context.Context, id models.SessionID) error {
-	log := zerolog.Ctx(ctx)
-	log.Info().Str("layer", "usecase").Str("operation", "auth.logout").Msg("начало сценария")
+
+	u.events.Record(ctx, "начало сценария", nil, map[string]any{"layer": "usecase", "operation": "auth.logout"})
 	if id == "" {
 		return nil
 	}
 	if err := u.sessions.DeleteSession(ctx, id); err != nil {
-		log.Error().Err(err).Msg("auth.Logout: удаление сессии")
+		u.events.Record(ctx, "auth.Logout: удаление сессии", err, nil)
 		return fmt.Errorf("delete session: %w", err)
 	}
-	log.Info().Msg("auth.Logout: сессия удалена")
+	u.events.Record(ctx, "auth.Logout: сессия удалена", nil, nil)
 	return nil
+}
+
+// WithEvents binds diagnostics at the composition root.
+func (u *Usecase) WithEvents(sink events.EventSink) *Usecase {
+	u.events = sink
+	return u
 }

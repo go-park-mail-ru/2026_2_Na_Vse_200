@@ -14,7 +14,7 @@ import (
 	"2026_2_Na_Vse_200/auth-microservice/repository"
 	"2026_2_Na_Vse_200/auth-microservice/sessions"
 	"2026_2_Na_Vse_200/db/migrations"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/internal/repository/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"

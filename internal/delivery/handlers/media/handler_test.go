@@ -15,8 +15,8 @@ import (
 	"github.com/rs/zerolog"
 
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
-	"2026_2_Na_Vse_200/internal/models"
-	"2026_2_Na_Vse_200/internal/storage"
+	"2026_2_Na_Vse_200/pkg/models"
+	"2026_2_Na_Vse_200/pkg/storage"
 )
 
 type mediaStub struct {
@@ -24,7 +24,7 @@ type mediaStub struct {
 	err  error
 }
 
-func (s mediaStub) GetByID(context.Context, models.MediaFileID) (models.MediaFile, error) {
+func (s mediaStub) PublicFile(context.Context, models.MediaFileID) (models.MediaFile, error) {
 	return s.file, s.err
 }
 

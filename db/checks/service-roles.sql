@@ -9,6 +9,17 @@ WITH fixture AS (
 )
 SELECT set_config('music_check.account_id', id::text, true) FROM fixture;
 
+WITH audio AS (
+    INSERT INTO public.media_file (storage_key, mime_type, byte_size, duration_ms)
+    VALUES ('checks/listening-' || current_setting('music_check.account_id') || '.mp3', 'audio/mpeg', 1, 180000)
+    RETURNING id
+), fixture_track AS (
+    INSERT INTO public.track (uploader_id, title, audio_file_id, status)
+    SELECT current_setting('music_check.account_id')::uuid, 'Listening check', id, 'published' FROM audio
+    RETURNING id
+)
+SELECT set_config('music_check.track_id', id::text, true) FROM fixture_track;
+
 SET LOCAL ROLE music_auth;
 DO $$
 DECLARE
@@ -87,6 +98,35 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+
+SET LOCAL ROLE music_api;
+DO $$
+DECLARE
+    event_id uuid := gen_random_uuid();
+    owner_id uuid := current_setting('music_check.account_id')::uuid;
+    fixture_track_id uuid := current_setting('music_check.track_id')::uuid;
+    duration bigint;
+BEGIN
+    INSERT INTO public.listening_event (id, account_id, track_id, started_at, listened_ms)
+    VALUES (event_id, owner_id, fixture_track_id, now(), 30000);
+    UPDATE public.listening_event SET listened_ms = 45000 WHERE id = event_id;
+    SELECT listened_ms INTO duration FROM public.listening_event WHERE id = event_id AND account_id = owner_id;
+    IF duration IS DISTINCT FROM 45000 THEN
+        RAISE EXCEPTION 'music_api failed to store listening duration';
+    END IF;
+    IF has_column_privilege('public.listening_event', 'account_id', 'UPDATE')
+       OR has_column_privilege('public.listening_event', 'track_id', 'UPDATE')
+       OR has_table_privilege('music_auth', 'public.listening_event', 'SELECT,INSERT,UPDATE,DELETE')
+       OR has_table_privilege('music_users', 'public.listening_event', 'SELECT,INSERT,UPDATE,DELETE')
+       OR has_table_privilege('music_artist', 'public.listening_event', 'SELECT,INSERT,UPDATE,DELETE') THEN
+        RAISE EXCEPTION 'unexpected listening event privileges';
+    END IF;
+    DELETE FROM public.listening_event WHERE id = event_id;
+    RAISE NOTICE 'music_api: listening event created, updated, read and deleted';
+END;
+$$;
+RESET ROLE;
+DELETE FROM public.track WHERE id = current_setting('music_check.track_id')::uuid;
 
 SET LOCAL ROLE music_api;
 DELETE FROM public.account WHERE id = current_setting('music_check.account_id')::uuid;

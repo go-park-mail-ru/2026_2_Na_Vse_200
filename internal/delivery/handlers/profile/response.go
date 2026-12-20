@@ -5,11 +5,12 @@ import (
 	"time"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/security"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
+//easyjson:json
 type profileResponse struct {
 	ID          string    `json:"id"`
 	Email       string    `json:"email"`

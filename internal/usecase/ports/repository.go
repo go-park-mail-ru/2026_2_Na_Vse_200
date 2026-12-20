@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 //go:generate go run go.uber.org/mock/mockgen@v0.6.0 -destination=mocks/mock_repository.go -package=mocks . UserRepository,CatalogRepository

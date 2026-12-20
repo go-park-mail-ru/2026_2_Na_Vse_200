@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"2026_2_Na_Vse_200/pkg/logger"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"github.com/rs/zerolog"
 )
 
@@ -26,7 +27,7 @@ func TestHomeLogsUsecaseCallerAtInfo(t *testing.T) {
 	log := zerolog.New(&output).Level(zerolog.InfoLevel).With().Str("request_id", "catalog-test").Caller().Logger()
 	ctx := log.WithContext(context.Background())
 	repo := &catalogStub{ctx: ctx, t: t}
-	if _, err := New(repo).Home(ctx); err != nil {
+	if _, err := New(repo).WithEvents(logger.RecordEvent).Home(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var event map[string]any

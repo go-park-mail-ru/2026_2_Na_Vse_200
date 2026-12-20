@@ -3,38 +3,43 @@ package home
 import (
 	"time"
 
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
+	"2026_2_Na_Vse_200/pkg/models"
 )
-
 
 func NewTrackResponses(tracks []models.Track) []TrackResponse {
 	out := make([]TrackResponse, 0, len(tracks))
 	for _, track := range tracks {
-		out = append(out, TrackResponse{
-			ID:         string(track.ID),
-			Title:      track.Title,
-			DurationMS: track.DurationMS,
-			CoverURL:   mediaurl.OptionalPath(track.CoverFileID),
-			Artists:    newArtistRefResponses(track.Artists),
-		})
+		out = append(out, NewTrackResponse(track))
 	}
 	return out
 }
 
+func NewTrackResponse(track models.Track) TrackResponse {
+	return TrackResponse{
+		ID:         string(track.ID),
+		Title:      track.Title,
+		DurationMS: track.DurationMS,
+		CoverURL:   mediaurl.OptionalPath(track.CoverFileID),
+		Artists:    newArtistRefResponses(track.Artists),
+	}
+}
 
 func NewArtistResponses(artists []models.Artist) []ArtistResponse {
 	out := make([]ArtistResponse, 0, len(artists))
 	for _, artist := range artists {
-		out = append(out, ArtistResponse{
-			ID:       string(artist.ID),
-			Name:     artist.Name,
-			ImageURL: mediaurl.OptionalPath(artist.ImageFileID),
-		})
+		out = append(out, NewArtistResponse(artist))
 	}
 	return out
 }
 
+func NewArtistResponse(artist models.Artist) ArtistResponse {
+	return ArtistResponse{
+		ID:       string(artist.ID),
+		Name:     artist.Name,
+		ImageURL: mediaurl.OptionalPath(artist.ImageFileID),
+	}
+}
 
 func NewAlbumResponses(albums []models.Album) []AlbumResponse {
 	out := make([]AlbumResponse, 0, len(albums))
@@ -43,7 +48,6 @@ func NewAlbumResponses(albums []models.Album) []AlbumResponse {
 	}
 	return out
 }
-
 
 func NewAlbumResponse(album models.Album) AlbumResponse {
 	return AlbumResponse{
@@ -55,10 +59,10 @@ func NewAlbumResponse(album models.Album) AlbumResponse {
 	}
 }
 
-func newArtistRefResponses(artists []models.ArtistRef) []artistRefResponse {
-	out := make([]artistRefResponse, 0, len(artists))
+func newArtistRefResponses(artists []models.ArtistRef) []ArtistRefResponse {
+	out := make([]ArtistRefResponse, 0, len(artists))
 	for _, artist := range artists {
-		out = append(out, artistRefResponse{
+		out = append(out, ArtistRefResponse{
 			ID:   string(artist.ID),
 			Name: artist.Name,
 		})

@@ -10,15 +10,17 @@ type homeResponse struct {
 }
 
 // TrackResponse represents a catalog track in the API.
+//easyjson:json
 type TrackResponse struct {
 	ID         string              `json:"id"`
 	Title      string              `json:"title"`
 	DurationMS int                 `json:"duration_ms"`
 	CoverURL   *string             `json:"cover_url"`
-	Artists    []artistRefResponse `json:"artists"`
+	Artists    []ArtistRefResponse `json:"artists"`
 }
 
 // ArtistResponse represents a catalog artist in the API.
+//easyjson:json
 type ArtistResponse struct {
 	ID       string  `json:"id"`
 	Name     string  `json:"name"`
@@ -31,10 +33,11 @@ type AlbumResponse struct {
 	Title       string              `json:"title"`
 	ReleaseDate *string             `json:"release_date"`
 	CoverURL    *string             `json:"cover_url"`
-	Artists     []artistRefResponse `json:"artists"`
+	Artists     []ArtistRefResponse `json:"artists"`
 }
 
-type artistRefResponse struct {
+//easyjson:json
+type ArtistRefResponse struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }

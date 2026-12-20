@@ -9,8 +9,9 @@ import (
 	artistv1 "2026_2_Na_Vse_200/artist-microservice/api/artist/v1"
 	"2026_2_Na_Vse_200/artist-microservice/artistrpc"
 	"2026_2_Na_Vse_200/artist-microservice/internal/config"
-	"2026_2_Na_Vse_200/internal/repository/postgres"
-	"2026_2_Na_Vse_200/internal/usecase/artist"
+	"2026_2_Na_Vse_200/artist-microservice/repository"
+	"2026_2_Na_Vse_200/artist-microservice/artist"
+	applog "2026_2_Na_Vse_200/pkg/logger"
 	pgpool "2026_2_Na_Vse_200/pkg/postgres"
 	"2026_2_Na_Vse_200/pkg/rpcmetrics"
 	"github.com/rs/zerolog"
@@ -36,7 +37,7 @@ func Run(ctx context.Context, cfg config.Config, logger zerolog.Logger) error {
 	metrics := rpcmetrics.New("music-artist")
 	server := grpc.NewServer(grpc.UnaryInterceptor(metrics.Server(logger)))
 	defer server.Stop()
-	artists := artist.NewArtistUsecase(postgres.NewArtistRepo(pool))
+	artists := artist.NewArtistUsecase(postgres.NewArtistRepo(pool)).WithEvents(applog.RecordEvent)
 	artistv1.RegisterArtistServiceServer(server, artistrpc.NewServer(artists))
 	healthServer := health.NewServer()
 	healthv1.RegisterHealthServer(server, healthServer)

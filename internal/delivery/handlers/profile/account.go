@@ -1,16 +1,19 @@
 package profile
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"unicode/utf8"
 
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/delivery/response"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
+	"github.com/mailru/easyjson"
 )
 
 type AccountUsecase interface {
@@ -35,10 +38,36 @@ func NewAccountHandler(usecase AccountUsecase, cfg *config.Config, checkAccess C
 	return &AccountHandler{usecase: usecase, cfg: cfg, checkAccess: checkAccess}
 }
 
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -disallow_unknown_fields -output_filename profile_easyjson.go .
+
+//easyjson:json
 type accountRequest struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
 	Email           string `json:"email"`
+}
+
+func decodeAccountRequest(body io.Reader, req *accountRequest) error {
+	decoder := json.NewDecoder(body)
+	var data json.RawMessage
+	if err := decoder.Decode(&data); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("unexpected data after account request")
+	}
+	if utf8.Valid(data) && bytes.IndexByte(data, '\\') == -1 {
+		decoded := *req
+		if err := easyjson.Unmarshal(data, &decoded); err == nil {
+			*req = decoded
+			return nil
+		}
+	}
+	// Как при входе и регистрации, encoding/json обрабатывает Unicode и регистр имён полей.
+	type accountRequestJSON accountRequest
+	fallback := json.NewDecoder(bytes.NewReader(data))
+	fallback.DisallowUnknownFields()
+	return fallback.Decode((*accountRequestJSON)(req))
 }
 
 func (h *AccountHandler) request(w http.ResponseWriter, r *http.Request) (models.UserID, models.UserID, accountRequest, bool) {
@@ -55,13 +84,7 @@ func (h *AccountHandler) request(w http.ResponseWriter, r *http.Request) (models
 	if !h.checkAccess.authorize(w, r, session.ID, id) {
 		return "", "", req, false
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		response.WriteError(r.Context(), w, 400, models.CodeInvalidJSON, models.MsgInvalidJSON)
-		return "", "", req, false
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
+	if err := decodeAccountRequest(http.MaxBytesReader(w, r.Body, 16384), &req); err != nil {
 		response.WriteError(r.Context(), w, 400, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return "", "", req, false
 	}

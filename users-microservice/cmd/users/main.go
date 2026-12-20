@@ -10,9 +10,9 @@ import (
 	"time"
 
 	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
-	"2026_2_Na_Vse_200/internal/repository/postgres"
-	"2026_2_Na_Vse_200/internal/storage"
-	"2026_2_Na_Vse_200/internal/usecase/profile"
+	"2026_2_Na_Vse_200/users-microservice/repository"
+	"2026_2_Na_Vse_200/pkg/storage"
+	"2026_2_Na_Vse_200/users-microservice/profile"
 	"2026_2_Na_Vse_200/pkg/env"
 	"2026_2_Na_Vse_200/pkg/logger"
 	db "2026_2_Na_Vse_200/pkg/postgres"
@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string) error {
 	}
 	defer listener.Close()
 	repository := postgres.NewUserRepo(pool)
-	profiles := profile.NewProfileUsecase(repository.GetProfile, repository, blobs)
+	profiles := profile.NewProfileUsecase(repository.GetProfile, repository, blobs).WithEvents(logger.RecordEvent)
 	server := grpc.NewServer(grpc.UnaryInterceptor(metrics.Server(log)), grpc.MaxRecvMsgSize(profile.MaxAvatarBytes+4096))
 	defer server.Stop()
 	usersv1.RegisterUsersServiceServer(server, usersrpc.NewServer(profiles, authv1.NewAuthServiceClient(authConn)))

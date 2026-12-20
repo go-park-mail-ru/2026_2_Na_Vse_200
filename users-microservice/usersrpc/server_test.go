@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
-	"2026_2_Na_Vse_200/internal/usecase/profile"
+	"2026_2_Na_Vse_200/users-microservice/profile"
 	"2026_2_Na_Vse_200/pkg/logger"
 	"2026_2_Na_Vse_200/pkg/rpcmetrics"
 	usersv1 "2026_2_Na_Vse_200/users-microservice/api/users/v1"

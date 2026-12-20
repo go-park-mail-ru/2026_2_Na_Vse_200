@@ -4,16 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/models"
 	"2026_2_Na_Vse_200/internal/usecase/playlist"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/pkg/postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const _playlistColumns = `p.id::text, p.title, p.description, p.cover_file_id::text`
+
+const ownerPlaylistColumns = _playlistColumns + `,
+ EXISTS (SELECT 1 FROM playlist_share ps WHERE ps.playlist_id = p.id) AS is_shared`
 
 type playlistLock uint8
 
@@ -79,8 +84,11 @@ func playlistForOwner(
 	lock playlistLock,
 ) (models.PlaylistPage, error) {
 	var playlist models.PlaylistPage
+	if !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+		return playlist, models.ErrPlaylistNotFound
+	}
 	const query = `
-		SELECT ` + _playlistColumns + ` FROM playlist p
+		SELECT ` + ownerPlaylistColumns + ` FROM playlist p
 		WHERE p.owner_id = $1::uuid AND p.id = COALESCE(
 			(SELECT id FROM playlist WHERE owner_id = $1::uuid AND id = $2::uuid),
 			(SELECT playlist_id FROM playlist_import WHERE owner_id = $1::uuid AND legacy_id = $3)
@@ -94,7 +102,7 @@ func playlistForOwner(
 	if lock == _playlistForUpdate {
 		statement += " FOR UPDATE"
 	}
-	err := scanPlaylist(tx.QueryRow(ctx, statement, string(owner), canonical, id), &playlist)
+	err := scanPlaylist(tx.QueryRow(ctx, statement, string(owner), canonical, id), &playlist, &playlist.IsShared)
 	return playlist, err
 }
 
@@ -241,8 +249,11 @@ func readPlaylistImport(
 	if err := tx.QueryRow(ctx, `
 		SELECT playlist_id::text, skipped_track_ids FROM playlist_import
 		WHERE owner_id = $1::uuid AND legacy_id = $2`, string(owner), legacyID).
-		Scan(&canonical, &result.SkippedTrackIDs); errors.Is(err, pgx.ErrNoRows) && lock == _playlistRead {
-		return result, models.ErrPlaylistNotFound
+		Scan(&canonical, &result.SkippedTrackIDs); errors.Is(err, pgx.ErrNoRows) {
+		if lock == _playlistRead {
+			return result, models.ErrPlaylistNotFound
+		}
+		return result, models.ErrPlaylistImportDeleted
 	} else if err != nil {
 		return result, fmt.Errorf("read playlist import: %w", err)
 	}
@@ -270,16 +281,16 @@ func writePlaylist(
 	if page.ID == "" {
 		return scanPlaylist(tx.QueryRow(ctx, `
 			INSERT INTO playlist AS p (owner_id, title, description, cover_file_id)
-			VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING `+_playlistColumns,
+			VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING `+ownerPlaylistColumns,
 			string(owner), name, description, page.CoverFileID,
-		), page)
+		), page, &page.IsShared)
 	}
 	return scanPlaylist(tx.QueryRow(ctx, `
 		UPDATE playlist AS p
 		SET title = $2, description = $3, cover_file_id = $4::uuid, revision = revision + 1
-		WHERE p.id = $1::uuid RETURNING `+_playlistColumns,
+		WHERE p.id = $1::uuid RETURNING `+ownerPlaylistColumns,
 		string(page.ID), name, description, page.CoverFileID,
-	), page)
+	), page, &page.IsShared)
 }
 
 func appendPlaylistTracks(
@@ -416,6 +427,11 @@ func deletePlaylistCover(ctx context.Context, tx pgx.Tx, cover *models.MediaFile
 
 // Cover returns the cover metadata when the playlist belongs to the given owner.
 func (r *PlaylistRepo) Cover(ctx context.Context, owner models.UserID, id, fileID string) (models.MediaFile, error) {
+	parsed, err := uuid.Parse(fileID)
+	if err != nil {
+		return models.MediaFile{}, models.ErrPlaylistNotFound
+	}
+	fileID = parsed.String()
 	ctx = postgres.WithDBOperation(ctx, "playlist.cover")
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {

@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"2026_2_Na_Vse_200/internal/models"
-	"github.com/rs/zerolog"
+	"2026_2_Na_Vse_200/pkg/events"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 var (
@@ -45,6 +45,10 @@ type WriteResult struct {
 }
 
 type Repository interface {
+	SetShare(context.Context, models.UserID, string, string) (string, error)
+	Shared(context.Context, string) (models.PlaylistPage, error)
+	SharedCover(context.Context, string) (models.MediaFile, error)
+
 	List(context.Context, models.UserID) ([]models.PlaylistPage, error)
 	Get(context.Context, models.UserID, string) (models.PlaylistPage, error)
 	Write(context.Context, models.UserID, WriteInput) (WriteResult, error)
@@ -60,8 +64,9 @@ type CoverStorage interface {
 }
 
 type Usecase struct {
-	repo  Repository
-	blobs CoverStorage
+	events events.EventSink
+	repo   Repository
+	blobs  CoverStorage
 }
 
 func New(repo Repository, blobs CoverStorage) *Usecase {
@@ -81,6 +86,11 @@ func (u *Usecase) Cover(ctx context.Context, owner models.UserID, id, fileID str
 }
 
 func (u *Usecase) ChangeTracks(ctx context.Context, owner models.UserID, id string, change models.PlaylistTrackChange) (models.PlaylistPage, error) {
+	for _, trackID := range change.Add {
+		if trackID == "" || !utf8.ValidString(trackID) || strings.ContainsRune(trackID, 0) {
+			return models.PlaylistPage{}, ValidationError{Message: "Некорректный список track_ids."}
+		}
+	}
 	return u.repo.ChangeTracks(ctx, owner, id, change)
 }
 
@@ -100,11 +110,20 @@ func (u *Usecase) Import(ctx context.Context, owner models.UserID, input ImportI
 		return models.PlaylistImportResult{}, err
 	}
 	id := input.LegacyID
-	if id == "" || id == "." || id == ".." || len(id) > 128 || strings.ContainsAny(id, "/\\\x00") || input.TrackIDs == nil {
+	if id == "" || id == "." || id == ".." || len(id) > 128 || !utf8.ValidString(id) || strings.ContainsAny(id, "/\\\x00") || input.TrackIDs == nil {
 		return models.PlaylistImportResult{}, ValidationError{Message: "Некорректные данные для импорта плейлиста."}
 	}
+	for _, trackID := range input.TrackIDs {
+		if trackID == "" || !utf8.ValidString(trackID) || strings.ContainsRune(trackID, 0) {
+			return models.PlaylistImportResult{}, ValidationError{Message: "Некорректный список track_ids."}
+		}
+	}
 	if input.SourceAccountID != "" && input.SourceAccountID != string(owner) {
-		return models.PlaylistImportResult{}, ErrImportAccountChanged
+		sourceID, sourceErr := uuid.Parse(input.SourceAccountID)
+		ownerID, ownerErr := uuid.Parse(string(owner))
+		if sourceErr != nil || ownerErr != nil || sourceID != ownerID {
+			return models.PlaylistImportResult{}, ErrImportAccountChanged
+		}
 	}
 	if len(input.Playlist.Cover) > 0 {
 		result, err := u.repo.FindImport(ctx, owner, id)
@@ -125,7 +144,7 @@ func validateDetails(input models.PlaylistInput) (WriteInput, error) {
 		return WriteInput{}, ValidationError{Message: "Введите название от 1 до 100 символов."}
 	case utf8.RuneCountInString(description) > 500:
 		return WriteInput{}, ValidationError{Message: "Описание должно быть не длиннее 500 символов."}
-	case strings.ContainsRune(name, 0) || strings.ContainsRune(description, 0):
+	case !utf8.ValidString(name) || !utf8.ValidString(description) || strings.ContainsRune(name, 0) || strings.ContainsRune(description, 0):
 		return WriteInput{}, ValidationError{Message: "Некорректные символы в полях плейлиста."}
 	}
 	return WriteInput{Name: name, Description: description}, nil
@@ -165,7 +184,12 @@ func (u *Usecase) Delete(ctx context.Context, owner models.UserID, id string) er
 
 func (u *Usecase) removeCover(ctx context.Context, key string) {
 	if err := u.blobs.Remove(key); err != nil {
-		zerolog.Ctx(ctx).Error().Str("operation", "playlist.cover.remove").
-			Str("storage_key", key).Err(err).Msg("remove playlist cover")
+		u.events.Record(ctx, "remove playlist cover", err, map[string]any{"operation": "playlist.cover.remove", "storage_key": key})
 	}
+}
+
+// WithEvents binds diagnostics at the composition root.
+func (u *Usecase) WithEvents(sink events.EventSink) *Usecase {
+	u.events = sink
+	return u
 }

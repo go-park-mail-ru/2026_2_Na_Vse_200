@@ -10,7 +10,7 @@ import (
 
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 )
 
 const ownerID = "77777777-0000-4000-8000-000000000001"
@@ -56,6 +56,8 @@ func TestAccountHTTP(t *testing.T) {
 		{"bad JSON", "DELETE", "", `{`, true, nil, 400, 0},
 		{"trailing JSON", "DELETE", "", `{} {}`, true, nil, 400, 0},
 		{"unknown field", "DELETE", "", `{"password":"wrong-name"}`, true, nil, 400, 0},
+		{"unknown field with invalid UTF-8", "DELETE", "", "{\"current_password\":\"Old12345\xff\",\"unknown\":true}", true, nil, 400, 0},
+		{"trailing JSON with invalid UTF-8", "DELETE", "", "{\"current_password\":\"Old12345\xff\"} {}", true, nil, 400, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stub := &accountUsecaseStub{err: tc.err}
@@ -81,6 +83,45 @@ func TestAccountHTTP(t *testing.T) {
 				if len(cookies) != 1 || cookies[0].MaxAge != -1 || !cookies[0].HttpOnly || !cookies[0].Secure {
 					t.Fatal("session cookie not cleared")
 				}
+			}
+		})
+	}
+}
+
+func TestDecodeAccountRequestUnicode(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		body string
+		want accountRequest
+	}{
+		{
+			name: "invalid bytes in all fields",
+			body: "{\"current_password\":\"Old12345\xff\",\"new_password\":\"New12345\xff\xfe\",\"email\":\"a\xffb@example.test\"}",
+			want: accountRequest{CurrentPassword: "Old12345\uFFFD", NewPassword: "New12345\uFFFD\uFFFD", Email: "a\uFFFDb@example.test"},
+		},
+		{
+			name: "escaped Unicode",
+			body: `{"current_password":"Old12345\ud800","new_password":"New12345\ud83c\udfb5","email":"a\u0062@example.test"}`,
+			want: accountRequest{CurrentPassword: "Old12345\uFFFD", NewPassword: "New12345🎵", Email: "ab@example.test"},
+		},
+		{
+			name: "valid UTF-8",
+			body: `{"current_password":"Пароль123","new_password":"Новый123","email":"user@example.test"}`,
+			want: accountRequest{CurrentPassword: "Пароль123", NewPassword: "Новый123", Email: "user@example.test"},
+		},
+		{
+			name: "case-insensitive field names in JSON order",
+			body: `{"current_password":"Old12345","CURRENT_PASSWORD":"Other12345","NEW_PASSWORD":"New12345"}`,
+			want: accountRequest{CurrentPassword: "Other12345", NewPassword: "New12345"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var got accountRequest
+			if err := decodeAccountRequest(strings.NewReader(test.body), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got != test.want {
+				t.Fatal("поля запроса декодированы иначе, чем ожидалось")
 			}
 		})
 	}

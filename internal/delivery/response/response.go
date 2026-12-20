@@ -3,17 +3,23 @@ package response
 import (
 	"context"
 	"encoding/json"
+	"github.com/mailru/easyjson"
 	"net/http"
 
 	"github.com/rs/zerolog"
 )
 
 // ErrorResponse содержит ошибку в формате API.
+//go:generate go run github.com/mailru/easyjson/easyjson -pkg -output_filename response_easyjson.go .
+
+//easyjson:json
 type ErrorResponse struct {
 	Error ErrorBody `json:"error"`
 }
 
 // ErrorBody содержит код, сообщение и необязательные ошибки полей.
+//
+//easyjson:json
 type ErrorBody struct {
 	Code    string            `json:"code"`
 	Message string            `json:"message"`
@@ -23,7 +29,13 @@ type ErrorBody struct {
 // WriteJSON формирует JSON до отправки заголовков.
 // При ошибке сериализации клиент получает 500 без частичного тела ответа.
 func WriteJSON(ctx context.Context, w http.ResponseWriter, code int, data any) {
-	body, err := json.Marshal(data)
+	var body []byte
+	var err error
+	if dto, ok := data.(easyjson.Marshaler); ok {
+		body, err = easyjson.Marshal(dto)
+	} else {
+		body, err = json.Marshal(data)
+	}
 	if err != nil {
 		zerolog.Ctx(ctx).Error().Err(err).Str("operation", "response.marshal").Msg("сборка JSON-ответа")
 		w.WriteHeader(http.StatusInternalServerError)

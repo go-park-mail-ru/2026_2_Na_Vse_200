@@ -9,12 +9,14 @@ import (
 	"2026_2_Na_Vse_200/internal/delivery/handlers/favorites"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/health"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/home"
+	"2026_2_Na_Vse_200/internal/delivery/handlers/listening"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/media"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/music"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/playlist"
 	"2026_2_Na_Vse_200/internal/delivery/handlers/profile"
-	"2026_2_Na_Vse_200/internal/delivery/mediaurl"
+	"2026_2_Na_Vse_200/internal/delivery/handlers/room"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
+	"2026_2_Na_Vse_200/pkg/mediaurl"
 )
 
 const sessionCookieName = "session_id"
@@ -22,13 +24,15 @@ const sessionCookieName = "session_id"
 type Deps struct {
 	Music              *music.Handler
 	Playlists          *playlist.Handler
-	Favorites          favorites.Repository
+	Favorites          favorites.Usecase
 	Auth               auth.Usecase
 	Catalog            home.CatalogUsecase
+	Listening          listening.Usecase
 	Profile            profile.ProfileService
 	Account            profile.AccountUsecase
 	Artist             artist.ArtistUsecase
 	Media              *media.MediaHandler
+	Rooms              *room.Handler
 	CheckProfileAccess profile.CheckAccess
 }
 
@@ -39,11 +43,13 @@ type API struct {
 	auth           auth.Usecase
 	authH          *auth.Handler
 	home           *home.Handler
+	listening      *listening.Handler
 	profile        *profile.ProfileHandler
 	account        *profile.AccountHandler
 	accountEnabled bool
 	artist         *artist.ArtistHandler
 	media          *media.MediaHandler
+	rooms          *room.Handler
 }
 
 func New(cfg *config.Config, deps *Deps) *API {
@@ -55,6 +61,7 @@ func New(cfg *config.Config, deps *Deps) *API {
 		accountEnabled: deps.Account != nil,
 		artist:         artist.NewArtistHandler(deps.Artist),
 		media:          deps.Media,
+		rooms:          deps.Rooms,
 		music:          deps.Music,
 		playlists:      deps.Playlists,
 	}
@@ -63,6 +70,9 @@ func New(cfg *config.Config, deps *Deps) *API {
 	}
 	if deps.Favorites != nil {
 		api.favorites = favorites.NewFavoritesHandler(deps.Favorites)
+	}
+	if deps.Listening != nil {
+		api.listening = listening.New(deps.Listening)
 	}
 	return api
 }
@@ -95,11 +105,19 @@ func (a *API) Routes() *http.ServeMux {
 	if a.auth != nil && a.playlists != nil {
 		a.playlists.Register(mux, middleware.WithAuth(sessionCookieName, a.auth.SessionByID))
 	}
+	if a.auth != nil && a.rooms != nil {
+		a.rooms.Register(mux, middleware.WithAuth(sessionCookieName, a.auth.SessionByID), a.auth.SessionByID)
+	}
 	if a.auth != nil && a.favorites != nil {
 		authUser := middleware.WithAuth(sessionCookieName, a.auth.SessionByID)
 		mux.Handle("GET /api/v1/favorites", authUser(http.HandlerFunc(a.favorites.List)))
 		mux.Handle("PUT /api/v1/tracks/{id}/favorite", authUser(http.HandlerFunc(a.favorites.Set)))
 		mux.Handle("DELETE /api/v1/tracks/{id}/favorite", authUser(http.HandlerFunc(a.favorites.Set)))
+	}
+	if a.auth != nil && a.listening != nil {
+		authUser := middleware.WithAuth(sessionCookieName, a.auth.SessionByID)
+		mux.Handle("POST /api/v1/listening/events", authUser(http.HandlerFunc(a.listening.Record)))
+		mux.Handle("GET /api/v1/users/me/music-profile", authUser(http.HandlerFunc(a.listening.Profile)))
 	}
 	if a.artist != nil {
 		mux.HandleFunc("GET /api/v1/artists/{id}", a.artist.Get)

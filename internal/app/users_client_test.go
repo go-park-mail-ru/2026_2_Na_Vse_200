@@ -13,9 +13,9 @@ import (
 	authv1 "2026_2_Na_Vse_200/auth-microservice/api/auth/v1"
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
-	"2026_2_Na_Vse_200/internal/models"
+	"2026_2_Na_Vse_200/pkg/models"
 	"2026_2_Na_Vse_200/internal/usecase/ports/mocks"
-	"2026_2_Na_Vse_200/internal/usecase/profile"
+	"2026_2_Na_Vse_200/users-microservice/profile"
 	usersv1 "2026_2_Na_Vse_200/users-microservice/api/users/v1"
 	"2026_2_Na_Vse_200/users-microservice/usersrpc"
 	"github.com/rs/zerolog"
@@ -78,8 +78,8 @@ func TestProfileHTTPChecksSessionOnce(t *testing.T) {
 	go func() { _ = server.Serve(listener) }()
 
 	log := zerolog.Nop()
-	handler, err := newHandler(config.Config{MediaRoot: t.TempDir()}, nil,
-		newAuthClient(conn), nil, newUsersClient(conn), log, middleware.NewHTTPMetrics("profile-test"))
+	handler, err := newHandler(t.Context(), config.Config{MediaRoot: t.TempDir()}, nil,
+		newAuthClient(conn), nil, newUsersClient(conn), nil, log, middleware.NewHTTPMetrics("profile-test"))
 	if err != nil {
 		t.Fatal(err)
 	}
