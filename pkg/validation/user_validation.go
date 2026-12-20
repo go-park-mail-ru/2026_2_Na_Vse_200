@@ -123,6 +123,8 @@ func Login(in LoginInput) LoginResult {
 
 	if result.Email == "" {
 		result.Fields["email"] = ErrEmailRequired.Error()
+	} else if !utf8.ValidString(in.Email) || strings.ContainsRune(result.Email, 0) {
+		result.Fields["email"] = ErrEmailInvalid.Error()
 	}
 
 	if result.Password == "" {

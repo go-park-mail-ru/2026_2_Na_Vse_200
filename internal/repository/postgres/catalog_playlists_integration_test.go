@@ -154,6 +154,13 @@ func TestRK3CatalogAndPlaylists(t *testing.T) {
 		t.Helper()
 		return send(t, method, path, "", user, status)
 	}
+	t.Run("malformed legacy IDs", func(t *testing.T) {
+		for _, id := range []string{"%FF", "legacy%00id"} {
+			send(t, "GET", "/api/v1/playlists/"+id, "", owner, http.StatusNotFound)
+			send(t, "POST", "/api/v1/playlists/"+id+"/share", "", owner, http.StatusNotFound)
+			send(t, "DELETE", "/api/v1/playlists/"+id, "", owner, http.StatusNotFound)
+		}
+	})
 	t.Run("owner sharing status", func(t *testing.T) {
 		check := func(method, path, body string, status int, want bool) string {
 			t.Helper()

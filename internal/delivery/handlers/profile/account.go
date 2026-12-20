@@ -1,16 +1,19 @@
 package profile
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"github.com/mailru/easyjson"
-
+	"io"
 	"net/http"
+	"unicode/utf8"
 
 	"2026_2_Na_Vse_200/internal/config"
 	"2026_2_Na_Vse_200/internal/delivery/middleware"
 	"2026_2_Na_Vse_200/internal/delivery/response"
 	"2026_2_Na_Vse_200/pkg/models"
+	"github.com/mailru/easyjson"
 )
 
 type AccountUsecase interface {
@@ -44,6 +47,29 @@ type accountRequest struct {
 	Email           string `json:"email"`
 }
 
+func decodeAccountRequest(body io.Reader, req *accountRequest) error {
+	decoder := json.NewDecoder(body)
+	var data json.RawMessage
+	if err := decoder.Decode(&data); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("unexpected data after account request")
+	}
+	if utf8.Valid(data) && bytes.IndexByte(data, '\\') == -1 {
+		decoded := *req
+		if err := easyjson.Unmarshal(data, &decoded); err == nil {
+			*req = decoded
+			return nil
+		}
+	}
+	// Как при входе и регистрации, encoding/json обрабатывает Unicode и регистр имён полей.
+	type accountRequestJSON accountRequest
+	fallback := json.NewDecoder(bytes.NewReader(data))
+	fallback.DisallowUnknownFields()
+	return fallback.Decode((*accountRequestJSON)(req))
+}
+
 func (h *AccountHandler) request(w http.ResponseWriter, r *http.Request) (models.UserID, models.UserID, accountRequest, bool) {
 	var req accountRequest
 	session, ok := middleware.SessionFromContext(r.Context())
@@ -58,7 +84,7 @@ func (h *AccountHandler) request(w http.ResponseWriter, r *http.Request) (models
 	if !h.checkAccess.authorize(w, r, session.ID, id) {
 		return "", "", req, false
 	}
-	if err := easyjson.UnmarshalFromReader(http.MaxBytesReader(w, r.Body, 16384), &req); err != nil {
+	if err := decodeAccountRequest(http.MaxBytesReader(w, r.Body, 16384), &req); err != nil {
 		response.WriteError(r.Context(), w, 400, models.CodeInvalidJSON, models.MsgInvalidJSON)
 		return "", "", req, false
 	}

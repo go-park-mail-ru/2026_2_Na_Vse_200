@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 	"uuid"
 
 	"2026_2_Na_Vse_200/internal/usecase/playlist"
@@ -82,6 +84,9 @@ func playlistForOwner(
 	lock playlistLock,
 ) (models.PlaylistPage, error) {
 	var playlist models.PlaylistPage
+	if !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+		return playlist, models.ErrPlaylistNotFound
+	}
 	const query = `
 		SELECT ` + ownerPlaylistColumns + ` FROM playlist p
 		WHERE p.owner_id = $1::uuid AND p.id = COALESCE(

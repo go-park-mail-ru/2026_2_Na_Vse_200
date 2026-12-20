@@ -47,6 +47,9 @@ func (h BcryptHasher) Hash(password string) (string, error) {
 
 // Verify возвращает false для неверного пароля и ошибку для некорректного хеша.
 func (h BcryptHasher) Verify(password, hash string) (bool, error) {
+	if len(password) > MaxPasswordBytes {
+		return false, nil
+	}
 	err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
 
 	switch {

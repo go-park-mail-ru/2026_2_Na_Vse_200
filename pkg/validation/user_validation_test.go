@@ -198,6 +198,15 @@ func TestLoginIgnoresPasswordRules(t *testing.T) {
 	}
 }
 
+func TestLoginRejectsInvalidEmailText(t *testing.T) {
+	for _, email := range []string{"a\x00b@example.com", "a\xffb@example.com"} {
+		result := Login(LoginInput{Email: email, Password: "Password123"})
+		if result.Fields["email"] != ErrEmailInvalid.Error() {
+			t.Errorf("email %q: ожидалась ошибка валидации, получено %v", email, result.Fields)
+		}
+	}
+}
+
 func TestPasswordTrimmed(t *testing.T) {
 	const want = "muzyka2026"
 
