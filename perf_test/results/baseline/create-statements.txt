@@ -1,0 +1,7 @@
+       queryid       | calls  |  rows  | total_ms  | mean_ms | shared_blks_hit | shared_blks_read | temp_blks_read | temp_blks_written |                                                              query                                                               
+---------------------+--------+--------+-----------+---------+-----------------+------------------+----------------+-------------------+----------------------------------------------------------------------------------------------------------------------------------
+ 8506148762046725823 | 100000 | 100000 | 23438.199 |   0.234 |         1222898 |                0 |              0 |                 0 | INSERT INTO playlist AS p (owner_id, title, description, cover_file_id)                                                         +
+                     |        |        |           |         |                 |                  |                |                   |                         VALUES ($1::uuid, $2, $3, $4::uuid) RETURNING p.id::text, p.title, p.description, p.cover_file_id::text,+
+                     |        |        |           |         |                 |                  |                |                   |  EXISTS (SELECT $5 FROM playlist_share ps WHERE ps.playlist_id = p.id) AS is_shared
+(1 row)
+

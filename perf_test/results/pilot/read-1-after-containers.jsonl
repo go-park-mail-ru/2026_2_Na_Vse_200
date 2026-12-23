@@ -1,0 +1,3 @@
+{"BlockIO":"0B / 0B","CPUPerc":"0.03%","Container":"2833ba5051311b8b4f9cd6184890e4e79bc161857445477b8ba8210a84a61157","ID":"2833ba505131","MemPerc":"0.11%","MemUsage":"8.551MiB / 7.515GiB","Name":"music-perf-auth-1","NetIO":"12.8MB / 13.2MB","PIDs":"18"}
+{"BlockIO":"41.4MB / 58.7MB","CPUPerc":"0.04%","Container":"baeec355bd7ff8dee72f7d7ea428642912cb92a36a6082766ac0d37b6deffce2","ID":"baeec355bd7f","MemPerc":"1.27%","MemUsage":"97.92MiB / 7.515GiB","Name":"music-perf-db-1","NetIO":"11.7MB / 43.8MB","PIDs":"21"}
+{"BlockIO":"1.42MB / 0B","CPUPerc":"0.06%","Container":"a9fdbe5ae4c7b7de67af3886676bde52e2f135bde7f4a5760d9d39498074cf91","ID":"a9fdbe5ae4c7","MemPerc":"0.15%","MemUsage":"11.92MiB / 7.515GiB","Name":"music-perf-server-1","NetIO":"56.3MB / 52.6MB","PIDs":"19"}
