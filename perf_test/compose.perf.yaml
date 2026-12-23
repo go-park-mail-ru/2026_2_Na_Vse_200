@@ -1,0 +1,34 @@
+x-perf-backend: &perf-backend
+  image: navse200-backend:perf
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "2"
+
+services:
+  migrate:
+    <<: *perf-backend
+  auth:
+    <<: *perf-backend
+  artist:
+    <<: *perf-backend
+  users:
+    <<: *perf-backend
+    volumes:
+      - perf_media:/app/media
+  server:
+    <<: *perf-backend
+    volumes:
+      - perf_media:/app/media
+  k6:
+    image: grafana/k6:1.0.0
+    profiles: [perf]
+    volumes:
+      - ./perf_test:/work:ro
+      - ./perf_test/results:/results
+    environment:
+      PERF_BASE: http://server:8080/api/v1
+
+volumes:
+  perf_media:

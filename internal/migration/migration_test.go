@@ -76,18 +76,25 @@ func TestEmbeddedMigrationsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, dirty, err := runner.Version()
-	if err != nil || version != 18 || dirty {
+	if err != nil || version != 19 || dirty {
 		t.Fatalf("version=%d dirty=%t error=%v", version, dirty, err)
+	}
+	var indexExists bool
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('playlist_owner_created_idx') IS NOT NULL").Scan(&indexExists); err != nil || !indexExists {
+		t.Fatalf("playlist index exists=%t error=%v", indexExists, err)
 	}
 	if err := applyMigrations(ctx, runner, command{action: "up"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyMigrations(ctx, runner, command{action: "down", steps: 11}); err != nil {
+	if err := applyMigrations(ctx, runner, command{action: "down", steps: 12}); err != nil {
 		t.Fatal(err)
 	}
 	version, dirty, err = runner.Version()
 	if err != nil || version != 6 || dirty {
 		t.Fatalf("version=%d dirty=%t error=%v", version, dirty, err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('playlist_owner_created_idx') IS NOT NULL").Scan(&indexExists); err != nil || indexExists {
+		t.Fatalf("playlist index exists after rollback=%t error=%v", indexExists, err)
 	}
 	if _, err := db.ExecContext(ctx, `
 		WITH uploader AS (SELECT id FROM account LIMIT 1),
