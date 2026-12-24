@@ -1,0 +1,9 @@
+       queryid       | calls |  rows   | total_ms  | mean_ms | shared_blks_hit | shared_blks_read | temp_blks_read | temp_blks_written |                                              query                                               
+---------------------+-------+---------+-----------+---------+-----------------+------------------+----------------+-------------------+--------------------------------------------------------------------------------------------------
+ 6387068024055037374 | 36285 | 3628500 | 22735.117 |   0.627 |         3758117 |                0 |              0 |                 0 | SELECT p.id::text, p.title, p.description, p.cover_file_id::text, (                             +
+                     |       |         |           |         |                 |                  |                |                   |                         SELECT count(*) FROM playlist_item pi JOIN track t ON t.id = pi.track_id+
+                     |       |         |           |         |                 |                  |                |                   |                         WHERE pi.playlist_id = p.id AND t.status = 'published'                  +
+                     |       |         |           |         |                 |                  |                |                   |                 )                                                                               +
+                     |       |         |           |         |                 |                  |                |                   |                 FROM playlist p WHERE p.owner_id = $1::uuid ORDER BY p.created_at DESC, p.id
+(1 row)
+

@@ -1,0 +1,1 @@
+DROP INDEX playlist_owner_created_idx;
