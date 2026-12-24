@@ -19,6 +19,7 @@
 coverage.*
 profile.cov
 db/diagnostics-output
+perf_test/
 data
 bin
 tmp

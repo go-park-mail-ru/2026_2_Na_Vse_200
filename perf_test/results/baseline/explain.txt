@@ -1,0 +1,47 @@
+ current_database |                                         version                                         
+------------------+-----------------------------------------------------------------------------------------
+ music            | PostgreSQL 18.6 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+(1 row)
+
+         indexname         |                                                  indexdef                                                   
+---------------------------+-------------------------------------------------------------------------------------------------------------
+ playlist_item_pk          | CREATE UNIQUE INDEX playlist_item_pk ON public.playlist_item USING btree (id)
+ playlist_item_position_uk | CREATE UNIQUE INDEX playlist_item_position_uk ON public.playlist_item USING btree (playlist_id, "position")
+ playlist_item_track_uk    | CREATE UNIQUE INDEX playlist_item_track_uk ON public.playlist_item USING btree (playlist_id, track_id)
+ playlist_pk               | CREATE UNIQUE INDEX playlist_pk ON public.playlist USING btree (id)
+(4 rows)
+
+    relname    | total_bytes | n_live_tup 
+---------------+-------------+------------
+ account       |      409600 |       1001
+ playlist      |    20135936 |     100000
+ playlist_item |       24576 |          0
+ track         |       16384 |          0
+(4 rows)
+
+SET
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=3185.75..3185.99 rows=99 width=152) (actual time=7.619..7.627 rows=100.00 loops=1)
+   Sort Key: p.created_at DESC, p.id
+   Sort Method: quicksort  Memory: 39kB
+   Buffers: shared hit=1935
+   ->  Seq Scan on playlist p  (cost=0.00..3182.47 rows=99 width=152) (actual time=0.025..7.511 rows=100.00 loops=1)
+         Filter: (owner_id = '888e8d20-fe0c-4827-bffa-d66470d8827c'::uuid)
+         Rows Removed by Filter: 99900
+         Buffers: shared hit=1929
+         SubPlan 1
+           ->  Aggregate  (cost=0.02..0.03 rows=1 width=8) (actual time=0.001..0.001 rows=1.00 loops=100)
+                 ->  Nested Loop  (cost=0.00..0.01 rows=1 width=0) (actual time=0.001..0.001 rows=0.00 loops=100)
+                       Join Filter: (pi.track_id = t.id)
+                       ->  Seq Scan on playlist_item pi  (cost=0.00..0.00 rows=1 width=16) (actual time=0.000..0.000 rows=0.00 loops=100)
+                             Filter: (playlist_id = p.id)
+                       ->  Seq Scan on track t  (cost=0.00..0.00 rows=1 width=16) (never executed)
+                             Filter: (status = 'published'::text)
+ Planning:
+   Buffers: shared hit=131
+ Planning Time: 1.032 ms
+ Execution Time: 7.721 ms
+(20 rows)
+
+RESET
