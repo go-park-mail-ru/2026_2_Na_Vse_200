@@ -1,5 +1,6 @@
 package handlers
 
+//sdsdfsdfsdfs
 import (
 	"net/http"
 
@@ -22,6 +23,7 @@ import (
 const sessionCookieName = "session_id"
 
 type Deps struct {
+	Email              *EmailService
 	Music              *music.Handler
 	Playlists          *playlist.Handler
 	Favorites          favorites.Usecase
@@ -37,6 +39,7 @@ type Deps struct {
 }
 
 type API struct {
+	email          *EmailService
 	favorites      *favorites.Handler
 	music          *music.Handler
 	playlists      *playlist.Handler
@@ -54,6 +57,7 @@ type API struct {
 
 func New(cfg *config.Config, deps *Deps) *API {
 	api := &API{
+		email:          deps.Email,
 		auth:           deps.Auth,
 		authH:          auth.New(cfg, deps.Auth),
 		home:           home.New(deps.Catalog),
@@ -80,6 +84,14 @@ func New(cfg *config.Config, deps *Deps) *API {
 func (a *API) Routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", health.Health)
+	if a.email != nil {
+		protect := middleware.WithAuth(sessionCookieName, a.auth.SessionByID)
+		mux.Handle("GET /api/v1/auth/email/status", protect(http.HandlerFunc(a.email.status)))
+		mux.Handle("POST /api/v1/auth/email/resend", protect(http.HandlerFunc(a.email.handle)))
+		mux.HandleFunc("POST /api/v1/auth/email/verify", a.email.handle)
+		mux.HandleFunc("POST /api/v1/auth/password/forgot", a.email.handle)
+		mux.HandleFunc("POST /api/v1/auth/password/reset", a.email.handle)
+	}
 	mux.HandleFunc("GET /api/v1/auth/csrf", a.authH.CSRF)
 	mux.HandleFunc("POST /api/v1/auth/signup", a.authH.Signup)
 	mux.HandleFunc("POST /api/v1/auth/login", a.authH.Login)

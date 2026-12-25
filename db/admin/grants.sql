@@ -72,4 +72,11 @@ BEGIN
 END
 $$;
 
+DO $$
+BEGIN
+    IF to_regclass('public.email_token') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON public.email_token TO music_api;
+        GRANT UPDATE (email_verified_at) ON public.account TO music_api;
+    END IF;
+END $$;
 COMMIT;

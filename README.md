@@ -2,6 +2,8 @@
 
 Бэкенд музыкального сервиса 2une. HTTP API и gRPC-сервисы Auth, Users и Artist используют PostgreSQL.
 
+[Шпаргалка для защиты РК2](README-defense.md) — Nginx, тесты, CI/CD, easyjson и музыкальные комнаты.
+
 ## Запуск
 
 Нужен запущенный Docker Desktop в режиме Linux containers или Docker Engine с Compose. Скопируйте `.env.example` в `.env` и заполните четыре переменные с паролями. Затем из корня проекта выполните команду.
