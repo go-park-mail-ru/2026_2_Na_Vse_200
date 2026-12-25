@@ -50,6 +50,7 @@ func newHandler(
 	playlists := playlistusecase.New(postgres.NewPlaylistRepo(pool), blobs).WithEvents(applog.RecordEvent)
 	rooms := partyroom.New(postgres.NewPartyRoomRepo(pool))
 	api := handlers.New(&cfg, &handlers.Deps{
+		Email:              &handlers.EmailService{Pool: pool},
 		Favorites:          library,
 		Music:              music.New(catalogusecase.NewSearch(catalog), library),
 		Playlists:          playlist.New(playlists, blobs),
